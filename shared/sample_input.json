@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.1",
+  "trip_id": "trip_001",
+  "destination": {
+    "city": "Copenhagen",
+    "country": "Denmark",
+    "timezone": "Europe/Copenhagen"
+  },
+  "travelers": {
+    "adults": 2,
+    "children": 0,
+    "child_ages": []
+  },
+  "trip": {
+    "arrival_at": "2026-12-10T10:00:00+01:00",
+    "departure_at": "2026-12-13T18:00:00+01:00",
+    "arrival_location": "Copenhagen Airport",
+    "departure_location": "Copenhagen Airport",
+    "arrival_mode": "flight",
+    "destination_travel_total_cost": null
+  },
+  "flights": {
+    "already_booked": true,
+    "search_requested": false,
+    "origin_city": null,
+    "booked_total_cost": null
+  },
+  "accommodation": {
+    "needed": true,
+    "already_booked": false,
+    "types": [
+      "hotel"
+    ],
+    "max_price_per_night": 800,
+    "rooms": 1,
+    "check_in_date": "2026-12-10",
+    "check_out_date": "2026-12-13"
+  },
+  "budget": {
+    "currency": "DKK",
+    "total": 6000,
+    "includes_destination_travel": false,
+    "food_limit": 1600
+  },
+  "interests": {
+    "categories": [
+      "history",
+      "architecture",
+      "museums"
+    ]
+  },
+  "food": {
+    "dietary_restrictions": [
+      "vegetarian"
+    ],
+    "allergies": [],
+    "preferred_meal_budget": 150
+  },
+  "travel_style": {
+    "pace": "balanced",
+    "transport": [
+      "public_transit"
+    ]
+  }
+}

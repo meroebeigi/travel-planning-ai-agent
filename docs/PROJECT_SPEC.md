@@ -1,6 +1,6 @@
 # Travel Planning AI Agent — Shared Starting Point
 
-> Updated 9 November 2026: [MVP_SCOPE.md](MVP_SCOPE.md) defines the current scope. [FORM_SPEC.md](FORM_SPEC.md), schema version 1.1, supersedes the version 1 preferences section and JSON example below. Use the version 1.1 field names when implementing modules. [TEAM.md](TEAM.md) records ownership. The older preferences and example below are retained as historical context only.
+> Updated 9 November 2026: shared/models.py is the authoritative executable schema. See shared/sample_input.json for a current example. Use feature/integration for shared integration work. [MVP_SCOPE.md](MVP_SCOPE.md) defines the current scope. [FORM_SPEC.md](FORM_SPEC.md), schema version 1.1, supersedes the version 1 preferences section and JSON example below. Use the version 1.1 field names when implementing modules. [TEAM.md](TEAM.md) records ownership. The older preferences and example below are retained as historical context only.
 
 ## Architecture
 User preferences form → shared preferences JSON → accommodation, restaurant, and activity subagents → central agent → day-by-day itinerary with maps, transportation, and budget.
@@ -8,9 +8,9 @@ User preferences form → shared preferences JSON → accommodation, restaurant,
 ## Team ownership and branches
 | Workstream | Branch | Owned directory |
 | --- | --- | --- |
-| Accommodation | codex/accommodation | src/agents/accommodation/ |
-| Restaurants | codex/restaurants | src/agents/restaurants/ |
-| Activities | codex/activities | src/agents/activities/ |
+| Accommodation | feature/flights-hotels | modules/flights_hotels.py |
+| Restaurants | feature/restaurants | modules/restaurants.py |
+| Activities | feature/activities | modules/activities.py |
 
 main is the shared integration branch. Each teammate checks out their assigned branch, commits their module, and opens a pull request into main. Another teammate reviews before merging. Sync main into working branches regularly. Branches do not restrict access: collaborators can access the entire private repository.
 
@@ -91,7 +91,7 @@ Combine results; schedule inside arrival/departure bounds; respect booked stays,
 Clone the repository, then use:
 ```sh
 git fetch origin
-git switch --track origin/codex/accommodation
+git switch --track origin/feature/flights-hotels
 ```
 Replace accommodation with restaurants or activities for the assigned branch.
 Open pull requests targeting main. Coordinate edits to this shared contract before changing it.

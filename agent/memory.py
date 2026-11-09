@@ -1,0 +1,5 @@
+"""Session state key names for the future Streamlit form."""
+PREFERENCES = "preferences"
+RESULTS = "module_results"
+ITINERARY = "itinerary"
+REVISION_HISTORY = "revision_history"
