@@ -1,5 +1,7 @@
 # Travel Planning AI Agent — Shared Starting Point
 
+> Updated 9 November 2026: [MVP_SCOPE.md](MVP_SCOPE.md) defines the current scope. [FORM_SPEC.md](FORM_SPEC.md), schema version 1.1, supersedes the version 1 preferences section and JSON example below. Use the version 1.1 field names when implementing modules. [TEAM.md](TEAM.md) records ownership. The older preferences and example below are retained as historical context only.
+
 ## Architecture
 User preferences form → shared preferences JSON → accommodation, restaurant, and activity subagents → central agent → day-by-day itinerary with maps, transportation, and budget.
 
