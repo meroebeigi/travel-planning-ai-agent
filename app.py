@@ -177,3 +177,17 @@ if PREFERENCES in st.session_state:
         st.warning("Flight arrival/departure details are provisional.")
     st.json(saved)
     st.download_button("Download preferences JSON", json.dumps(saved, indent=2), file_name=saved["trip_id"] + ".json", mime="application/json")
+    st.subheader("Restaurant recommendations")
+    st.caption("Search real OpenStreetMap venues and use Azure AI to explain filtered options. Your food preferences and candidate records are sent to your configured AI service. AI calls may incur API charges.")
+    if st.button("Search restaurants with Azure AI"):
+        from modules.restaurant_reasoning import recommend_with_reasoning
+        with st.spinner("Searching restaurants and evaluating options..."):
+            st.session_state[RESULTS] = recommend_with_reasoning(saved)
+    if RESULTS in st.session_state:
+        output = st.session_state[RESULTS]
+        for warning in output["restaurants"]["warnings"]:
+            st.warning(warning)
+        st.write(output["ai"]["summary"])
+        if output["ai"]["status"] == "error":
+            st.warning("Azure reasoning could not complete; see filtered results below.")
+        st.json(output)
