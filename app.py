@@ -178,16 +178,30 @@ if PREFERENCES in st.session_state:
     st.json(saved)
     st.download_button("Download preferences JSON", json.dumps(saved, indent=2), file_name=saved["trip_id"] + ".json", mime="application/json")
     st.subheader("Restaurant recommendations")
+    include_snacks = st.checkbox("Include snack suggestions", value=True, key="include_snacks", on_change=lambda: st.session_state.pop(RESULTS, None))
     st.caption("Search real OpenStreetMap venues and use Azure AI to explain filtered options. Your food preferences and candidate records are sent to your configured AI service. AI calls may incur API charges.")
     if st.button("Search restaurants with Azure AI"):
-        from modules.restaurant_reasoning import recommend_with_reasoning
+        from modules.restaurants.reasoning import recommend_with_reasoning
         with st.spinner("Searching restaurants and evaluating options..."):
-            st.session_state[RESULTS] = recommend_with_reasoning(saved)
+            st.session_state[RESULTS] = recommend_with_reasoning(saved, include_snacks=include_snacks)
     if RESULTS in st.session_state:
         output = st.session_state[RESULTS]
         for warning in output["restaurants"]["warnings"]:
             st.warning(warning)
         st.write(output["ai"]["summary"])
+        for meal, group in output.get("meals", {}).items():
+            with st.expander(meal.title() + " suggestions", expanded=True):
+                st.caption(group["message"])
+                for item in group["options"]:
+                    venue = item["restaurant"]
+                    st.write(venue["name"])
+                    st.caption(item["meal_reason"])
+                    if venue.get("address"):
+                        st.write(venue["address"])
+                    st.write("Cuisine: " + (", ".join(venue["cuisine"]) or "Not listed"))
+                    st.write("Party meal price: " + (str(venue["estimated_meal_price"]) + " " + venue["currency"] if venue["estimated_meal_price"] is not None else "Unknown"))
+                    if venue.get("source_url"):
+                        st.link_button("View source", venue["source_url"])
         if output["ai"]["status"] == "error":
             st.warning("Azure reasoning could not complete; see filtered results below.")
         st.json(output)

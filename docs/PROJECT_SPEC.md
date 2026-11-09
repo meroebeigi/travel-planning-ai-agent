@@ -9,7 +9,7 @@ User preferences form → shared preferences JSON → accommodation, restaurant,
 | Workstream | Branch | Owned directory |
 | --- | --- | --- |
 | Accommodation | feature/flights-hotels | modules/flights_hotels.py |
-| Restaurants | feature/restaurants | modules/restaurants.py |
+| Restaurants | feature/restaurants | modules/restaurants/recommendations.py |
 | Activities | feature/activities | modules/activities.py |
 
 main is the shared integration branch. Each teammate checks out their assigned branch, commits their module, and opens a pull request into main. Another teammate reviews before merging. Sync main into working branches regularly. Branches do not restrict access: collaborators can access the entire private repository.

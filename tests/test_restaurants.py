@@ -13,7 +13,7 @@ def data():
 
 class RestaurantTests(unittest.TestCase):
     def setUp(self):
-        mock = patch('modules.restaurants.search_restaurants', side_effect=search_restaurants)
+        mock = patch('modules.restaurants.recommendations.search_restaurants', side_effect=search_restaurants)
         mock.start()
         self.addCleanup(mock.stop)
     def test_vegetarian_and_party_budget(self):
@@ -71,4 +71,3 @@ class RestaurantTests(unittest.TestCase):
         result=recommend(data(),candidates=rows)
         self.assertIsNone(result.recommendations[0].estimated_meal_price)
         self.assertIn("Currency conversion",result.recommendations[0].confirmation_required[0])
-

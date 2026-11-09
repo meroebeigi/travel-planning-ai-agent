@@ -8,7 +8,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 from pydantic import Field
 from shared.models import Candidate, ModuleResult, TripPreferences
-from modules.restaurant_provider import search_live, DiscoveryError
+from .provider import search_live, DiscoveryError
 
 class RestaurantCandidate(Candidate):
     coordinates: dict[str, float] | None = None
@@ -23,6 +23,8 @@ class RestaurantCandidate(Candidate):
     checked_at: str | None = None
     opening_hours_raw: str | None = None
     website: str | None = None
+    venue_type: str = "restaurant"
+    meal_services: dict[str, str] = Field(default_factory=dict)
     reason: str
     distance_km: float | None = None
     score: float
@@ -146,6 +148,7 @@ def recommend(preferences: TripPreferences | dict, *, candidates=None,
             estimated_meal_price=price, opening_hours=hours,
             data_status=row["data_status"], checked_at=row.get("checked_at"),
             opening_hours_raw=row.get("opening_hours_raw"), website=row.get("website"),
+            venue_type=row.get("venue_type", "restaurant"), meal_services=row.get("meal_services", {}),
             distance_km=round(km,3) if km is not None else None, score=round(score,4),
             confirmation_required=confirmations))
     ranked.sort(key=lambda r: (-r.score, r.id))

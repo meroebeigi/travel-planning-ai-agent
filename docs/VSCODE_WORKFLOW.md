@@ -2,7 +2,7 @@
 
 Use the feature/restaurants branch. Main was merged into this checkout so the full preferences form is available.
 
-1. Open modules/restaurants.py for deterministic filtering/ranking, modules/restaurant_provider.py for live discovery, and modules/restaurant_reasoning.py for Azure selection and explanations.
+1. Open modules/restaurants/recommendations.py for deterministic filtering/ranking, modules/restaurants/provider.py for live discovery, and modules/restaurants/reasoning.py for Azure selection and explanations.
 2. Select the .venv interpreter if VS Code prompts.
 3. Open Run and Debug, choose Run Travel Planner, then press F5.
 4. Open http://localhost:8501, fill the form, save preferences, then click Search restaurants with Azure AI.

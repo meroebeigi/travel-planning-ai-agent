@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import MagicMock
 from types import SimpleNamespace
-from modules.restaurant_reasoning import explain_options, ReasoningOutput, Selection
+from modules.restaurants.reasoning import explain_options, ReasoningOutput, Selection
 from modules.restaurants import RestaurantResult, RestaurantCandidate
 from tests.test_integration import data
 
@@ -39,4 +39,3 @@ class ReasoningTests(unittest.TestCase):
         c.chat.completions.parse.side_effect=RuntimeError("SECRET_SHOULD_NOT_APPEAR")
         out=explain_options(data(),self.result(),client=c,deployment="test")
         self.assertNotIn("SECRET_SHOULD_NOT_APPEAR",str(out))
-

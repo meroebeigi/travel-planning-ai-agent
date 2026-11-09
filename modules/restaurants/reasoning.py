@@ -4,7 +4,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from shared.llm_config import create_client
 from shared.models import TripPreferences
-from modules.restaurants import recommend
+from .recommendations import recommend
+from .meals import group_meals
 
 class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -31,6 +32,7 @@ def explain_options(preferences, result, *, client=None, deployment=None):
     candidates = result.recommendations[:10]
     # Never send keys, trip identifiers, addresses of travelers, notes or full trip histories.
     context = {
+        "destination": p.destination.model_dump(mode="json"),
         "preferences":{"cuisines":p.food.cuisines, "dietary_restrictions":p.food.dietary_restrictions,
                        "allergies":p.food.allergies, "party_meal_budget":str(p.food.preferred_meal_budget),
                        "currency":p.budget.currency},
@@ -62,8 +64,9 @@ def explain_options(preferences, result, *, client=None, deployment=None):
         if owned and client is not None:
             client.close()
 
-def recommend_with_reasoning(preferences, **search_context):
+def recommend_with_reasoning(preferences, *, include_snacks=True, **search_context):
     result = recommend(preferences, **search_context)
     return {"restaurants":result.model_dump(mode="json"),
+            "meals": group_meals(result, include_snacks=include_snacks),
             "ai":explain_options(preferences,result)}
 

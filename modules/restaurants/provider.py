@@ -19,7 +19,8 @@ def search_live(preferences):
  area["boundary"="administrative"]["admin_level"="2"]["name:en"={country}];)->.country;
 (area(area.country)["boundary"="administrative"]["name"={city}];
  area(area.country)["boundary"="administrative"]["name:en"={city}];)->.city;
-nwr(area.city)["amenity"="restaurant"]["name"];
+(nwr(area.city)["amenity"~"^(restaurant|cafe|fast_food|food_court|ice_cream)$"]["name"];
+ nwr(area.city)["shop"="bakery"]["name"];);
 out center tags 1000;'''
     endpoint = os.environ.get("OVERPASS_URL", "https://overpass.private.coffee/api/interpreter")
     if not endpoint.startswith("https://"):
@@ -57,6 +58,8 @@ out center tags 1000;'''
             "price_per_person":None,"currency":p.budget.currency,"opening_hours":None,
             "opening_hours_raw":t.get("opening_hours"),"source_url":f"https://www.openstreetmap.org/{e['type']}/{e['id']}",
             "website":t.get("website") or t.get("contact:website"),
+            "venue_type":t.get("amenity") or t.get("shop", "restaurant"),
+            "meal_services":{meal:t[meal] for meal in ("breakfast", "lunch", "dinner", "snack") if meal in t},
             "data_status":"live_openstreetmap","checked_at":fetched})
     return rows
 
