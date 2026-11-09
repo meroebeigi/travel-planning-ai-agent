@@ -1,8 +1,16 @@
-# Member 2: restaurant recommendation module
+# Live restaurant discovery
 
-Owner: Meroe · Branch: feature/restaurants
+The default search_restaurants(preferences) now calls the Private.coffee Overpass API for real OpenStreetMap restaurant records. No API key is required and there is no fictional fallback.
 
-## Run
+Only destination city/country are sent. The query selects administrative areas matching local or English names within the destination country. Coverage depends on OSM area naming; unsupported/ambiguous destinations need explicit geographic resolution before production use. Up to 1000 records are requested; results are not an exhaustive directory.
+
+Source: https://overpass.kumi.systems/
+Endpoint: https://overpass.private.coffee/api/interpreter
+Attribution: © OpenStreetMap contributors, https://www.openstreetmap.org/copyright
+Data may lag the live map and community tags require confirmation.
+Optional OVERPASS_URL can point to another HTTPS instance you are authorized to use.
+
+## Use
 ```python
 import json
 from modules.restaurants import recommend
@@ -11,20 +19,14 @@ result = recommend(preferences)
 print(result.model_dump_json(indent=2))
 ```
 
-Run tests with python -m unittest tests.test_restaurants.
+Result data_status is live_openstreetmap, source_url points to the OSM record, checked_at is the fetch time (not a verification of the venue), website is provided when tagged, and opening_hours_raw preserves the original OSM text. The module does not guess how to interpret complex opening hours: structured hours stay unknown until a complete parser is integrated. Prices stay null because no reliable numeric meal price is supplied. Diet tags are community_reported, never allergy assurances. Missing required dietary tags exclude a candidate. Unknown price and hours require confirmation.
 
-The same shared TripPreferences object or its dictionary is accepted. No preferences are asked again. search_restaurants(preferences) is the sample discovery adapter; recommend applies destination, optional coordinator area/radius, explicit diet, known allergen conflicts, party budget and optional meal-time filters, then ranks by cuisine match (4), affordability (up to 2), distance (up to 1) and known meal-time opening fit (1). Stable ties use id. Distances are straight-line estimates, not route times.
+Existing destination, optional area/radius, dietary, allergy, price and meal-window filters/ranking remain. Coordinator must still schedule meals and enforce cumulative budget. Area filtering uses exact addr:suburb tags; records lacking that tag cannot satisfy it.
 
-All fixture venues, addresses, prices, coordinates and hours are fictional. source_url and checked_at are null; data_status=fictional_sample. No live API is configured. Replace the adapter with a licensed provider and retain provenance and uncertainty; cuisine alone is never evidence of dietary or allergy safety.
+HTTP errors/timeouts produce status=error with no recommendations. Retry manually later; do not use automatic polling. Shared public API availability is outside the application's control. Timeouts are bounded, responses size-limited, queries escaped, and incomplete Overpass responses rejected.
 
-The proposed meal_at must be timezone-aware and inside the trip. Opening hours use Monday=0, lists of local HH:mm intervals, overnight intervals permitted; [] means closed, null/missing weekday means unknown. Actual date exceptions and holidays need a live provider. No proposed time means hours are left for coordinator confirmation. Duration defaults to 60 minutes.
+## Verification
+14 deterministic restaurant/provider tests pass using isolated test-only fixtures and mocked HTTP. Fictional data exists only in tests/fixtures, never the runtime discovery path. A real Copenhagen smoke request from the development machine timed out; successful end-to-end live retrieval remains unverified here.
 
-Prices are per person in the provider fixture, multiplied by adults plus children without assumed child discounts. Output estimated_meal_price and estimated_party_cost both mean a single meal for the entire party. The lowest of meal target, whole-trip food ceiling and total trip budget is an upper bound for a single candidate; the coordinator still enforces cumulative budgets. Unknown prices/currency conversions stay null and require confirmation.
-
-Explicit diet labels must all be listed. Unknown dietary verification is marked for confirmation; absent options are excluded. Known allergen conflicts are excluded, while every other candidate requires direct confirmation when allergies are reported. No allergy-safe claim is made.
-
-RestaurantCandidate and RestaurantResult extend the existing shared base models, preserving recommend(...).model_dump(mode="json") compatibility with the coordinator. Restaurant-specific fields are in modules/restaurants.py; shared input fields remain solely in shared/models.py.
-
-Optional coordinator context: meal_at, meal_duration_minutes, area, origin=(lat, lon), max_distance_km. A strict radius excludes unknown coordinates. Ranked options never allocate daily meals. partial means no results or unresolved confirmation; ok requires complete candidate evidence.
-
-Integration: review the branch pull request before merging into main.
+## Run tests
+python -m unittest tests.test_restaurants tests.test_restaurant_provider

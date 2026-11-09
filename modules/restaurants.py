@@ -8,6 +8,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 from pydantic import Field
 from shared.models import Candidate, ModuleResult, TripPreferences
+from modules.restaurant_provider import search_live, DiscoveryError
 
 class RestaurantCandidate(Candidate):
     coordinates: dict[str, float] | None = None
@@ -20,6 +21,8 @@ class RestaurantCandidate(Candidate):
     opening_hours: dict[str, list[list[str]]] | None = None
     data_status: str
     checked_at: str | None = None
+    opening_hours_raw: str | None = None
+    website: str | None = None
     reason: str
     distance_km: float | None = None
     score: float
@@ -29,13 +32,8 @@ class RestaurantResult(ModuleResult):
     recommendations: list[RestaurantCandidate] = Field(default_factory=list)
 
 def search_restaurants(preferences: dict) -> list[dict]:
-    """Sample provider. Replace this adapter with a licensed API later.
-    All current data is fictional and must never be presented as real venues.
-    """
-    p = TripPreferences.model_validate(preferences)
-    rows = json.loads(Path(__file__).with_name("restaurant_data.json").read_text())
-    return [r for r in rows if r["city"].casefold() == p.destination.city.casefold()
-            and r["country"].casefold() == p.destination.country.casefold()]
+    """Fetch real venues live. There is no sample-data fallback."""
+    return search_live(preferences)
 
 def distance(a, b):
     lat1, lon1, lat2, lon2 = map(radians, [a[0], a[1], b["latitude"], b["longitude"]])
@@ -81,7 +79,10 @@ def recommend(preferences: TripPreferences | dict, *, candidates=None,
         meal_at = meal_at.astimezone(ZoneInfo(p.destination.timezone))
         if meal_at < p.trip.arrival_at or meal_at + timedelta(minutes=meal_duration_minutes) > p.trip.departure_at:
             return RestaurantResult(agent="restaurants", status="partial", warnings=["Proposed meal falls outside the trip"])
-    rows = search_restaurants(p.model_dump(mode="json")) if candidates is None else candidates
+    try:
+        rows = search_restaurants(p.model_dump(mode="json")) if candidates is None else candidates
+    except DiscoveryError as error:
+        return RestaurantResult(agent="restaurants", status="error", warnings=[str(error)])
     ceilings = [v for v in [p.food.preferred_meal_budget, p.budget.food_limit, p.budget.total] if v is not None]
     ceiling = min(ceilings)
     party = p.travelers.adults + p.travelers.children
@@ -144,6 +145,7 @@ def recommend(preferences: TripPreferences | dict, *, candidates=None,
             allergy_status="requires_confirmation" if allergies else "none_reported",
             estimated_meal_price=price, opening_hours=hours,
             data_status=row["data_status"], checked_at=row.get("checked_at"),
+            opening_hours_raw=row.get("opening_hours_raw"), website=row.get("website"),
             distance_km=round(km,3) if km is not None else None, score=round(score,4),
             confirmation_required=confirmations))
     ranked.sort(key=lambda r: (-r.score, r.id))
@@ -154,3 +156,4 @@ def recommend(preferences: TripPreferences | dict, *, candidates=None,
         warnings.append("Demo only: all returned sample restaurants are fictional")
     return RestaurantResult(agent="restaurants", status="partial" if not ranked or any(r.confirmation_required for r in ranked) else "ok",
                             recommendations=ranked, warnings=warnings)
+

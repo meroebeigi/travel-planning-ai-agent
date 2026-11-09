@@ -2,12 +2,20 @@ import json
 from datetime import datetime
 from pathlib import Path
 import unittest
-from modules.restaurants import recommend, search_restaurants
+from unittest.mock import patch
+from modules.restaurants import recommend
+
+def search_restaurants(_):
+    return json.loads((Path(__file__).parent / 'fixtures/restaurants.json').read_text())
 
 def data():
     return json.loads((Path(__file__).resolve().parents[1]/"shared/sample_input.json").read_text())
 
 class RestaurantTests(unittest.TestCase):
+    def setUp(self):
+        mock = patch('modules.restaurants.search_restaurants', side_effect=search_restaurants)
+        mock.start()
+        self.addCleanup(mock.stop)
     def test_vegetarian_and_party_budget(self):
         result = recommend(data())
         self.assertEqual([r.id for r in result.recommendations], ["demo-budget","demo-unknown"])
@@ -63,3 +71,4 @@ class RestaurantTests(unittest.TestCase):
         result=recommend(data(),candidates=rows)
         self.assertIsNone(result.recommendations[0].estimated_meal_price)
         self.assertIn("Currency conversion",result.recommendations[0].confirmation_required[0])
+
