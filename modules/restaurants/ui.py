@@ -30,9 +30,25 @@ def render_meals(output):
                             st.write(venue["address"])
                     with price:
                         value = venue.get("estimated_meal_price")
-                        st.write("**Party meal estimate**")
-                        st.write(f"{value} {venue['currency']}" if value is not None else "Price not listed")
+                        price_range = venue.get("price_range")
+                        if price_range:
+                            from decimal import Decimal
+                            low, high = price_range["minimum"], price_range["maximum"]
+                            suffix = price_range["currency"]
+                            st.write("**Venue range / person**")
+                            st.write(f"{low}–<{high} {suffix}" if high is not None else f"{low}+ {suffix}")
+                            if item.get("party_size"):
+                                party = item["party_size"]
+                                party_low = Decimal(low) * party
+                                party_high = Decimal(high) * party if high is not None else None
+                                st.caption(f"Party estimate: {party_low}–<{party_high} {suffix}" if party_high is not None else f"Party estimate: {party_low}+ {suffix}")
+                            st.caption("General venue estimate; not a price for this specific meal.")
+                        else:
+                            st.write("**Party meal estimate**")
+                            st.write(f"{value} {venue['currency']}" if value is not None else "Numeric range not available")
                     st.caption(item["meal_reason"])
+                    if item.get("budget_reason"):
+                        st.write(item["budget_reason"])
                     if venue.get("data_status") == "live_google_places":
                         st.caption("Google Maps")
                         if venue.get("price_level"):

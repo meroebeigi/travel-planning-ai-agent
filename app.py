@@ -153,6 +153,21 @@ with food_tab:
     diet = text("Dietary restrictions (comma-separated)", "diet")
     allergies = text("Allergies (comma-separated)", "allergies")
     st.caption("Allergy suitability must be verified with the restaurant.")
+    st.write("**Your budget for each meal**")
+    st.caption("Enter minimum and maximum per person in the currency selected under Stay & budget. Leave both blank to skip. Restaurant ranges are general venue estimates, not meal-specific menu prices.")
+    snack_budget_enabled = check("Set a snack budget", "snack_budget_enabled")
+    meal_ranges = {}
+    for meal_name in ("breakfast", "lunch", "dinner", "snacks"):
+        if meal_name == "snacks" and not snack_budget_enabled:
+            continue
+        low_col, high_col = st.columns(2)
+        with low_col:
+            low = text(meal_name.title() + " minimum per person", meal_name + "_min")
+        with high_col:
+            high = text(meal_name.title() + " maximum per person", meal_name + "_max")
+        strict = check("Only show ranges fully below the " + meal_name + " maximum", meal_name + "_strict")
+        meal_ranges[meal_name] = (low, high, strict)
+    st.caption("A strict maximum hides missing, currency-mismatched and overlapping ranges. Provider estimates still need menu confirmation.")
     meal_budget = optional_money("Preferred budget per meal for the party", "meal_budget")
     meals = st.slider("Meals per day", 1, 5, 3, key="meals", on_change=invalidate)
 
@@ -179,7 +194,7 @@ if st.button("Save preferences", type="primary"):
             else:
                 accommodation["max_price_per_night"] = amount(nightly, "Nightly ceiling")
         payload = {
-            "schema_version": "1.1",
+            "schema_version": "1.2",
             "trip_id": st.session_state.setdefault("trip_id", "trip_" + uuid4().hex),
             "destination": {"city": city, "country": country, "timezone": zone},
             "travelers": {"adults": adults, "children": children, "child_ages": ages},
@@ -198,7 +213,9 @@ if st.button("Save preferences", type="primary"):
                        **{key: amount(value, key) for key, value in limits.items()}},
             "interests": {"categories": categories, "other": other, "avoid": entries(avoid)},
             "food": {"cuisines": entries(cuisines), "dietary_restrictions": entries(diet),
-                     "allergies": entries(allergies), "preferred_meal_budget": amount(meal_budget, "Meal budget"), "meals_per_day": meals},
+                     "allergies": entries(allergies), "preferred_meal_budget": amount(meal_budget, "Meal budget"), "meals_per_day": meals,
+                     "meal_budgets": {meal: {"minimum": amount(low, meal + " minimum"), "maximum": amount(high, meal + " maximum"), "strict_maximum": strict}
+                                      for meal, (low, high, strict) in meal_ranges.items() if low.strip() or high.strip()}},
             "travel_style": {"pace": pace, "transport": transport,
                             "max_walking_minutes_per_day": walking, "accessibility_needs": entries(accessibility),
                             "must_visit": entries(must_visit)},

@@ -7,7 +7,7 @@ from math import radians, sin, cos, asin, sqrt
 from typing import Literal
 from zoneinfo import ZoneInfo
 from pydantic import Field
-from shared.models import Candidate, ModuleResult, TripPreferences
+from shared.models import Candidate, ModuleResult, TripPreferences, VenuePriceRange
 from .provider import search_live, DiscoveryError
 
 class RestaurantCandidate(Candidate):
@@ -26,6 +26,7 @@ class RestaurantCandidate(Candidate):
     venue_type: str = "restaurant"
     meal_services: dict[str, str] = Field(default_factory=dict)
     price_level: str | None = None
+    price_range: VenuePriceRange | None = None
     attributions: list[dict] = Field(default_factory=list)
     reason: str
     distance_km: float | None = None
@@ -87,7 +88,8 @@ def recommend(preferences: TripPreferences | dict, *, candidates=None,
         rows = search_restaurants(p.model_dump(mode="json")) if candidates is None else candidates
     except DiscoveryError as error:
         return RestaurantResult(agent="restaurants", status="error", warnings=[str(error)])
-    ceilings = [v for v in [p.food.preferred_meal_budget, p.budget.food_limit, p.budget.total] if v is not None]
+    # A legacy party meal target must not override different per-meal ranges.
+    ceilings = [v for v in [None if p.food.meal_budgets else p.food.preferred_meal_budget, p.budget.food_limit, p.budget.total] if v is not None]
     ceiling = min(ceilings)
     party = p.travelers.adults + p.travelers.children
     required = {v.casefold() for v in p.food.dietary_restrictions}
@@ -152,6 +154,7 @@ def recommend(preferences: TripPreferences | dict, *, candidates=None,
             opening_hours_raw=row.get("opening_hours_raw"), website=row.get("website"),
             venue_type=row.get("venue_type", "restaurant"), meal_services=row.get("meal_services", {}),
             price_level=row.get("price_level"), attributions=row.get("attributions", []),
+            price_range=row.get("price_range"),
             distance_km=round(km,3) if km is not None else None, score=round(score,4),
             confirmation_required=confirmations))
     ranked.sort(key=lambda r: (-r.score, r.id))

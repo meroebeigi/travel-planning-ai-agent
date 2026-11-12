@@ -6,11 +6,28 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from dotenv import dotenv_values
+from decimal import Decimal, InvalidOperation
+from shared.models import VenuePriceRange
 
 FIELDS = ",".join("places." + name for name in (
     "id", "displayName", "formattedAddress", "location", "types", "primaryType",
     "googleMapsUri", "websiteUri", "businessStatus", "regularOpeningHours",
-    "priceLevel", "servesBreakfast", "servesLunch", "servesDinner", "servesVegetarianFood", "attributions"))
+    "priceLevel", "priceRange", "servesBreakfast", "servesLunch", "servesDinner", "servesVegetarianFood", "attributions"))
+
+def normalize_price_range(raw):
+    if not raw or not raw.get("startPrice"):
+        return None
+    try:
+        start, end = raw["startPrice"], raw.get("endPrice")
+        currency = start["currencyCode"]
+        if end and end.get("currencyCode") != currency:
+            return None
+        def money(value):
+            return Decimal(str(value.get("units", 0))) + Decimal(str(value.get("nanos", 0))) / Decimal(1_000_000_000)
+        return VenuePriceRange(minimum=money(start), maximum=money(end) if end else None,
+                               currency=currency).model_dump(mode="json")
+    except (KeyError, ValueError, InvalidOperation):
+        return None
 
 def settings():
     path = Path(os.environ.get("TRAVEL_ENV_FILE", ".env")).expanduser()
@@ -78,6 +95,7 @@ def search_google(preferences, *, categories=("restaurant", "cafe", "bakery"), p
                 "dietary_options":["vegetarian"] if place.get("servesVegetarianFood") else [],
                 "dietary_status":"provider_reported", "allergens":[], "price_per_person":None,
                 "currency":p.budget.currency, "price_level":place.get("priceLevel"),
+                "price_range":normalize_price_range(place.get("priceRange")),
                 "opening_hours":weekly_hours(hours), "opening_hours_raw":"; ".join(hours.get("weekdayDescriptions", [])) or None,
                 "source_url":place.get("googleMapsUri"), "website":place.get("websiteUri"),
                 "venue_type":kind, "meal_services":services, "data_status":"live_google_places",

@@ -1,5 +1,7 @@
 # Member 2: Restaurants and meals
 
+Per-meal price matching: shared/models.py defines MealBudget and VenuePriceRange. meals.py compares the provider's general per-person range with the meal's preferences. See docs/MEAL_BUDGETS.md for schema 1.2 and strict maximum behavior.
+
 - recommendations.py: hard constraints and deterministic ranking
 - provider.py: live city discovery through OpenStreetMap
 - reasoning.py: Azure selection and explanations over filtered candidates

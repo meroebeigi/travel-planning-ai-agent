@@ -6,6 +6,8 @@ The default search makes at most three Text Search (New) requests per click: res
 
 Google price categories are shown separately from estimated meal costs. Numeric meal costs remain unknown. Missing meal-service flags are not treated as false; vegetarian flags are provider-reported, never proof of allergy safety or other dietary suitability. Weekly hours are normalized where supported; complex periods remain unknown and holiday exceptions still require confirmation.
 
+Update: priceRange is now requested alongside priceLevel and retained in its original currency. It is displayed as a general venue range per person and used for meal-specific budget comparisons; it never becomes an exact meal cost. A live five-venue search on 12 November returned five valid numeric ranges. See MEAL_BUDGETS.md. 35 focused tests passed after the range integration.
+
 Google venue data is attributed in the UI and links open Google Maps. No non-Google map is used to display these records. Do not commit or export returned business details or add disk caching. Review Google Maps Platform terms, EEA terms where applicable and attribution/privacy requirements before publishing outside the local course prototype:
 https://developers.google.com/maps/documentation/places/web-service/policies
 
