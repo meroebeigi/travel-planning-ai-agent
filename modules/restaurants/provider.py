@@ -1,4 +1,4 @@
-"""Live OpenStreetMap restaurant discovery via Private.coffee Overpass."""
+"""Select Google Places or Overpass discovery; never fall back to fictional data."""
 import json
 import os
 from datetime import datetime, timezone
@@ -12,6 +12,13 @@ class DiscoveryError(RuntimeError):
 
 def search_live(preferences):
     p = TripPreferences.model_validate(preferences)
+    from .google_places import search_google, settings
+    config = settings()
+    selected = config.get("RESTAURANT_PROVIDER", "google" if config.get("GOOGLE_PLACES_API_KEY") else "overpass")
+    if selected == "google":
+        return search_google(p)
+    if selected != "overpass":
+        raise DiscoveryError("RESTAURANT_PROVIDER must be google or overpass")
     # Only city/country are transmitted, never diets, allergies or traveler details.
     country, city = json.dumps(p.destination.country), json.dumps(p.destination.city)
     query = f'''[out:json][timeout:25];

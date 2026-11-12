@@ -25,6 +25,8 @@ class RestaurantCandidate(Candidate):
     website: str | None = None
     venue_type: str = "restaurant"
     meal_services: dict[str, str] = Field(default_factory=dict)
+    price_level: str | None = None
+    attributions: list[dict] = Field(default_factory=list)
     reason: str
     distance_km: float | None = None
     score: float
@@ -149,11 +151,12 @@ def recommend(preferences: TripPreferences | dict, *, candidates=None,
             data_status=row["data_status"], checked_at=row.get("checked_at"),
             opening_hours_raw=row.get("opening_hours_raw"), website=row.get("website"),
             venue_type=row.get("venue_type", "restaurant"), meal_services=row.get("meal_services", {}),
+            price_level=row.get("price_level"), attributions=row.get("attributions", []),
             distance_km=round(km,3) if km is not None else None, score=round(score,4),
             confirmation_required=confirmations))
     ranked.sort(key=lambda r: (-r.score, r.id))
     warnings = ["Ranked candidates only; the coordinator must allocate meals and enforce the cumulative food budget."]
-    if p.destination.city.casefold() == "copenhagen" and p.destination.country.casefold() == "denmark":
+    if any(r.data_status == "live_openstreetmap" for r in ranked) and p.destination.city.casefold() == "copenhagen" and p.destination.country.casefold() == "denmark":
         warnings.append("Discovery covers central Copenhagen only (55.665–55.69 N, 12.55–12.59 E), up to 300 venues; not the entire city.")
     if not ranked:
         warnings.append("No candidates match the supplied constraints")

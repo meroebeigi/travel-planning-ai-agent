@@ -4,7 +4,7 @@ import streamlit as st
 
 def safe_source(url):
     parsed = urlparse(url or "")
-    return parsed.scheme == "https" and parsed.hostname == "www.openstreetmap.org"
+    return parsed.scheme == "https" and parsed.hostname in ("www.openstreetmap.org", "maps.google.com", "www.google.com")
 
 def render_meals(output):
     groups = output.get("meals", {})
@@ -33,6 +33,12 @@ def render_meals(output):
                         st.write("**Party meal estimate**")
                         st.write(f"{value} {venue['currency']}" if value is not None else "Price not listed")
                     st.caption(item["meal_reason"])
+                    if venue.get("data_status") == "live_google_places":
+                        st.caption("Google Maps")
+                        if venue.get("price_level"):
+                            st.caption("Price category: " + venue["price_level"].removeprefix("PRICE_LEVEL_").replace("_", " ").lower())
+                        for attribution in venue.get("attributions", []):
+                            st.caption(attribution.get("provider", ""))
                     if venue["id"] in ai_reasons:
                         st.write("AI suggestion: " + ai_reasons[venue["id"]])
                     if venue.get("confirmation_required"):
@@ -40,4 +46,4 @@ def render_meals(output):
                             for note in venue["confirmation_required"]:
                                 st.write("• " + note)
                     if safe_source(venue.get("source_url")):
-                        st.link_button("Explore on OpenStreetMap ↗", venue["source_url"])
+                        st.link_button("View on Google Maps ↗" if venue.get("data_status") == "live_google_places" else "Explore on OpenStreetMap ↗", venue["source_url"])

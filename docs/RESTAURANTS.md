@@ -1,5 +1,7 @@
 # Live restaurant discovery
 
+Update, 12 November 2026: Google Places is now selected automatically when GOOGLE_PLACES_API_KEY is configured. See GOOGLE_PLACES.md for the active adapter, quota, attribution and verification details. The Overpass discussion below describes the optional legacy provider.
+
 The default search_restaurants(preferences) now calls the Private.coffee Overpass API for real OpenStreetMap restaurant records. No API key is required and there is no fictional fallback.
 
 Only destination city/country are sent. The query selects administrative areas matching local or English names within the destination country. Coverage depends on OSM area naming; unsupported/ambiguous destinations need explicit geographic resolution before production use. Up to 1000 records are requested; results are not an exhaustive directory.

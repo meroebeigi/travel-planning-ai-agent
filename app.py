@@ -229,7 +229,7 @@ if PREFERENCES in st.session_state:
         st.download_button("Download preferences JSON", json.dumps(saved, indent=2), file_name=saved["trip_id"] + ".json", mime="application/json")
     st.subheader("Restaurant recommendations")
     include_snacks = st.checkbox("Include snack suggestions", value=True, key="include_snacks", on_change=lambda: st.session_state.pop(RESULTS, None))
-    st.caption("Search real OpenStreetMap venues and use Azure AI to explain filtered options. Your food preferences and candidate records are sent to your configured AI service. AI calls may incur API charges.")
+    st.caption("Search live venues and use Azure AI to explain filtered options. Google Places is used when its key is configured. Searches and AI calls may incur API charges; food preferences and candidate records are sent to the configured AI service.")
     if st.button("Search restaurants with Azure AI"):
         from modules.restaurants.reasoning import recommend_with_reasoning
         with st.spinner("Searching restaurants and evaluating options..."):
