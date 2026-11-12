@@ -153,6 +153,8 @@ def recommend(preferences: TripPreferences | dict, *, candidates=None,
             confirmation_required=confirmations))
     ranked.sort(key=lambda r: (-r.score, r.id))
     warnings = ["Ranked candidates only; the coordinator must allocate meals and enforce the cumulative food budget."]
+    if p.destination.city.casefold() == "copenhagen" and p.destination.country.casefold() == "denmark":
+        warnings.append("Discovery covers central Copenhagen only (55.665–55.69 N, 12.55–12.59 E), up to 300 venues; not the entire city.")
     if not ranked:
         warnings.append("No candidates match the supplied constraints")
     if any(r.data_status == "fictional_sample" for r in ranked):

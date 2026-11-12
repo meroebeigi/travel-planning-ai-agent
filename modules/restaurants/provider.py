@@ -22,7 +22,14 @@ def search_live(preferences):
 (nwr(area.city)["amenity"~"^(restaurant|cafe|fast_food|food_court|ice_cream)$"]["name"];
  nwr(area.city)["shop"="bakery"]["name"];);
 out center tags 1000;'''
-    endpoint = os.environ.get("OVERPASS_URL", "https://overpass.private.coffee/api/interpreter")
+    # The Copenhagen course demo uses a bounded centre search, not a full-city directory.
+    # Avoid expensive administrative-area resolution on shared public servers.
+    if p.destination.city.casefold() == "copenhagen" and p.destination.country.casefold() == "denmark":
+        query = '''[out:json][timeout:15];
+        (nwr(55.665,12.55,55.69,12.59)["amenity"~"^(restaurant|cafe|fast_food|food_court|ice_cream)$"]["name"];
+         nwr(55.665,12.55,55.69,12.59)["shop"="bakery"]["name"];);
+        out center tags 300;'''
+    endpoint = os.environ.get("OVERPASS_URL", "https://maps.mail.ru/osm/tools/overpass/api/interpreter")
     if not endpoint.startswith("https://"):
         raise DiscoveryError("OVERPASS_URL must use HTTPS")
     request = Request(endpoint, data=urlencode({"data":query}).encode(),
