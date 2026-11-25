@@ -24,7 +24,7 @@ Import TripPreferences and ModuleResult from shared/models.py. Validate input wi
 | Person | Branch | Module |
 | --- | --- | --- |
 | Nariman | feature/flights-hotels | modules/flights_hotels.py |
-| Meroe | feature/restaurants | modules/restaurants.py |
+| Meroe | feature/restaurants | modules/restaurants/recommendations.py |
 | Luiza | feature/activities | modules/activities.py |
 | Shared | feature/integration | app.py and agent/ |
 
