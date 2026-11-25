@@ -1,6 +1,6 @@
 # Travel Planning AI Agent
 
-Private three-person course prototype. Copenhagen demo; Streamlit UI and three specialist modules. This commit provides a validated shared contract and starter scaffolds, not a completed AI itinerary planner.
+Private three-person course prototype. Copenhagen demo; Streamlit UI and three specialist modules. This commit provides a validated shared contract and a working preferences form and starter modules, not a completed AI itinerary planner.
 
 ## Setup
 
@@ -39,4 +39,4 @@ Each member selects their branch, commits and pushes, then opens a pull request 
 
 ## Next implementation
 
-Build the full preferences form, integrate sourced provider tools, implement itinerary scheduling and constraint-driven revisions, and maintain experiment evidence for the presentation. No actual booking or payments. Never commit secrets or traveler data.
+The preferences form is implemented; see [form quickstart](docs/FORM_QUICKSTART.md). Next, integrate sourced provider tools, implement itinerary scheduling and constraint-driven revisions, and maintain experiment evidence for the presentation. No actual booking or payments. Never commit secrets or traveler data.

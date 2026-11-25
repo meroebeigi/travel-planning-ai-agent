@@ -197,7 +197,7 @@ def build_preferences(values):
                                   "strict_maximum": v[meal + "_strict"]}
     ages = [int(a.strip()) for a in v["ages"].split(",") if a.strip()]
     payload = {
-        "schema_version": "1.1", "trip_id": "trip_" + uuid4().hex,
+        "schema_version": "1.2", "trip_id": "trip_" + uuid4().hex,
         "destination": {"city": v["city"], "country": v["country"], "timezone": v["zone"]},
         "travelers": {"adults": integer("adults"), "children": integer("children"), "child_ages": ages},
         "trip": {"arrival_at": local_timestamp(arrival, time.fromisoformat(v["arrival_time"]), v["zone"], "Arrival"),
@@ -403,7 +403,7 @@ def save_preferences(values):
         p = TripPreferences.model_validate(saved)
         status = (
             f"Preferences saved for {p.destination.city}. "
-            "Ready to discover activities and generate your itinerary."
+            "Ready to discover places to eat, activities and generate your itinerary."
         )
         warnings = budget_warnings(p)
         if warnings:
@@ -645,9 +645,6 @@ def build_app():
         keys = list(fields)
         save.click(lambda *args: save_preferences(dict(zip(keys, args)))[:3],
                    list(fields.values()), [saved, preferences_json, status])
-
-        
-
         gr.on(triggers=[component.input for component in fields.values()],
               fn=lambda: ({}, {}, "Preferences changed. Save again before using the JSON."),
               outputs=[saved, preferences_json, status], queue=False)

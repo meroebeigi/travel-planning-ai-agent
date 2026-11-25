@@ -31,29 +31,3 @@ def local_timestamp(day, clock, zone_name, label):
     if len(candidates) != 1:
         raise ValueError(f"{label}: local time is ambiguous or does not exist; select another time")
     return candidates[0].isoformat()
-
-def collect_trip_preferences(*values):
-    field_names = [
-        "traveling_with_kids",
-        "arrival_date",
-        "arrival_time",
-        "arrival_location",
-        "departure_date",
-        "departure_time",
-        "departure_location",
-        "arrival_mode",
-        "departure_mode",
-        "preferred_area",
-        "currency",
-        "activities_budget",
-        "interests",
-        "things_to_avoid",
-        "meals_per_day",
-        "travel_pace",
-        "preferred_transport",
-        "accessibility_needs",
-        "must_visit_places",
-        "additional_notes",
-    ]
-
-    return dict(zip(field_names, values))
