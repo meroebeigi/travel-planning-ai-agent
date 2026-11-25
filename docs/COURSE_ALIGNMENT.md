@@ -32,7 +32,7 @@ Lecture exercises are teaching examples, not automatically additional final-proj
 Some lecture title slides label Spring 2026 while the supplied brief states Fall 2026. Use the Fall brief for project dates and assessment; do not infer new requirements from title-slide inconsistencies. This review used extracted text, not a visual audit of every slide diagram.
 
 ## Current implementation: honest status
-- Shared validated preferences and Streamlit form exist on main.
+- Shared validated preferences and Gradio form exist on main.
 - Restaurant filtering/ranking and live Overpass adapter are on feature/restaurants, PR #1.
 - Deterministic filtering is a useful tool, but is not by itself an LLM agent.
 - An Azure client configuration loader exists on the restaurant branch. Local client creation passed; authenticated inference remains untested.

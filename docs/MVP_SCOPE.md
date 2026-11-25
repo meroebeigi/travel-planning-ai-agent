@@ -1,7 +1,7 @@
 # MVP scope
 9 November 2026 · Target completion: 2 December 2026
 
-Build a Streamlit travel planner for one city per trip, using Copenhagen as the demo. Users enter destination, party composition, dates, arrival/departure points, accommodation, budget, interests, food requirements, and travel style. The authoritative input contract is [FORM_SPEC.md](FORM_SPEC.md), version 1.1.
+Build a Gradio travel planner for one city per trip, using Copenhagen as the demo. Users enter destination, party composition, dates, arrival/departure points, accommodation, budget, interests, food requirements, and travel style. The authoritative input contract is [FORM_SPEC.md](FORM_SPEC.md), version 1.1.
 
 ## Included
 Accept booked or provisional flight details and non-flight arrivals. Accept an existing hotel or recommend accommodation. Recommend restaurants using location, budget, diet, and allergies; recommend activities using interests, dates, and budget. Estimate local travel times and produce a day-by-day itinerary with locations/map links and a cost breakdown. Label estimated or unverified data.

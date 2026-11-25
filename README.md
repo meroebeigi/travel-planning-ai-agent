@@ -1,6 +1,6 @@
 # Travel Planning AI Agent
 
-Private three-person course prototype. Copenhagen demo; Streamlit UI and three specialist modules. This commit provides a validated shared contract and a working preferences form and starter modules, not a completed AI itinerary planner.
+Private three-person course prototype. Copenhagen demo; Gradio UI and three specialist modules. This commit provides a validated shared contract and a working preferences form and starter modules, not a completed AI itinerary planner.
 
 ## Setup
 
@@ -12,7 +12,7 @@ python -m venv .venv
 # macOS/Linux: source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests
-python -m streamlit run app.py
+python app.py
 ```
 
 ## Shared contract

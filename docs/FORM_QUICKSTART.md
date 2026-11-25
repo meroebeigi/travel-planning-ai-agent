@@ -7,10 +7,10 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate
 # macOS/Linux: source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m streamlit run app.py
+python app.py
 ```
 
-Open the local URL Streamlit prints (usually http://localhost:8501). No LLM, API key or account is required.
+Open the local URL Gradio prints (usually http://127.0.0.1:7860). No LLM, API key or account is required.
 
 ## Try it
 1. Keep Copenhagen, Denmark, Europe/Copenhagen.
@@ -21,7 +21,7 @@ Open the local URL Streamlit prints (usually http://localhost:8501). No LLM, API
 6. Click Save preferences. Correct field errors if any.
 7. Review the validated JSON, warnings and optional download.
 
-Inputs are held only in the current Streamlit session. Editing an input clears the previous saved preferences and dependent results to prevent stale planning.
+Inputs are held only in the current Gradio session. Editing an input clears the previous saved preferences and dependent results to prevent stale planning.
 
 ## Module handoff
 ```python

@@ -1,6 +1,6 @@
 # Azure/OpenAI setup
 
-Set TRAVEL_ENV_FILE to an existing local .env path before starting Python or Streamlit. Never commit that file. Each teammate uses their own path and credentials.
+Set TRAVEL_ENV_FILE to an existing local .env path before starting the Gradio app. Never commit that file. Each teammate uses their own path and credentials.
 
 ```powershell
 $env:TRAVEL_ENV_FILE = 'C:\path\to\your\.env'
