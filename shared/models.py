@@ -38,6 +38,7 @@ class Trip(Model):
     arrival_location: str = Field(min_length=1)
     departure_location: str = Field(min_length=1)
     arrival_mode: Literal["flight", "train", "bus", "car", "other"] = "train"
+    departure_mode: Literal["flight", "train", "bus", "car", "other"] = "train"
     destination_travel_total_cost: Money | None = Field(default=None, ge=0)
     @model_validator(mode="after")
     def chronological(self):
