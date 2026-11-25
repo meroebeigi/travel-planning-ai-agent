@@ -38,6 +38,7 @@ class Trip(Model):
     arrival_location: str = Field(min_length=1)
     departure_location: str = Field(min_length=1)
     arrival_mode: Literal["flight", "train", "bus", "car", "other"] = "train"
+    departure_mode: Literal["flight", "train", "bus", "car", "other"] = "train"
     destination_travel_total_cost: Money | None = Field(default=None, ge=0)
     @model_validator(mode="after")
     def chronological(self):
@@ -105,12 +106,37 @@ class Interests(Model):
             raise ValueError("Describe other interests")
         return self
 
+class MealBudget(Model):
+    minimum: Money = Field(ge=0, allow_inf_nan=False)
+    maximum: Money = Field(gt=0, allow_inf_nan=False)
+    strict_maximum: bool = False
+
+    @model_validator(mode="after")
+    def ordered(self):
+        if self.minimum > self.maximum:
+            raise ValueError("Minimum meal budget must not exceed maximum")
+        return self
+
+class VenuePriceRange(Model):
+    minimum: Money = Field(ge=0, allow_inf_nan=False)
+    maximum: Money | None = Field(default=None, ge=0, allow_inf_nan=False)
+    currency: str = Field(min_length=3, max_length=3)
+    upper_exclusive: bool = True
+
+    @model_validator(mode="after")
+    def ordered(self):
+        if self.maximum is not None and self.maximum <= self.minimum:
+            raise ValueError("Restaurant price range must have a positive width")
+        return self
+
 class Food(Model):
     cuisines: list[str] = Field(default_factory=list)
     dietary_restrictions: list[str] = Field(default_factory=list)
     allergies: list[str] = Field(default_factory=list)
     preferred_meal_budget: Money | None = Field(default=None, gt=0)
     meals_per_day: int = Field(default=3, ge=1, le=5, strict=True)
+    # Per person, in budget.currency; not whole-party or whole-trip limits.
+    meal_budgets: dict[Literal["breakfast", "lunch", "dinner", "snacks"], MealBudget] = Field(default_factory=dict)
 
 class TravelStyle(Model):
     pace: Literal["relaxed", "balanced", "busy"] = "balanced"
@@ -120,7 +146,7 @@ class TravelStyle(Model):
     must_visit: list[str] = Field(default_factory=list)
 
 class TripPreferences(Model):
-    schema_version: Literal["1.1"] = "1.1"
+    schema_version: Literal["1.1", "1.2"] = "1.2"
     trip_id: str = Field(min_length=1)
     destination: Destination
     travelers: Travelers
