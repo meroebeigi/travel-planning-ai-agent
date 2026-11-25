@@ -11,7 +11,7 @@ Example:
 }
 ```
 
-Existing 1.1 inputs remain accepted. The Streamlit form now emits 1.2. The legacy preferred_meal_budget is still accepted as a whole-party target for older inputs; when meal_budgets is supplied, per-meal grouping owns the meal-level comparison. Whole-trip food and total ceilings remain whole-party constraints.
+Existing 1.1 inputs remain accepted. The Gradio form now emits 1.2. The legacy preferred_meal_budget is still accepted as a whole-party target for older inputs; when meal_budgets is supplied, per-meal grouping owns the meal-level comparison. Whole-trip food and total ceilings remain whole-party constraints.
 
 Google priceRange is requested and normalized with its original currency. Google startPrice is inclusive and endPrice is exclusive; missing endPrice means unbounded above, not zero. Missing or invalid ranges remain null. Price categories are never converted into made-up amounts.
 

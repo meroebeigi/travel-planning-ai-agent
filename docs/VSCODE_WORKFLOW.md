@@ -5,21 +5,21 @@ Use the feature/restaurants branch. Main was merged into this checkout so the fu
 1. Open modules/restaurants/recommendations.py for deterministic filtering/ranking, modules/restaurants/provider.py for live discovery, and modules/restaurants/reasoning.py for Azure selection and explanations.
 2. Select the .venv interpreter if VS Code prompts.
 3. Open Run and Debug, choose Run Travel Planner, then press F5.
-4. Open http://localhost:8501, fill the form, save preferences, then click Search restaurants with Azure AI.
+4. Open http://127.0.0.1:7860, fill the form, save preferences, then click Search restaurants with Azure AI.
 
 The ignored .env.local file points TRAVEL_ENV_FILE to your existing credential file. Do not commit either environment file. Teammates need their own local path and credentials.
 
 Alternatively, in the VS Code PowerShell terminal:
 
 ```powershell
-.venv/Scripts/python.exe -m streamlit run app.py
+.venv/Scripts/python.exe app.py
 ```
 
 For terminal-only runs set TRAVEL_ENV_FILE to the local credential file first; F5 loads it through .env.local automatically.
 
 ## How to edit
 
-Change a file, save with Ctrl+S, and let Streamlit rerun. Edits to form preferences invalidate saved results. The Azure stage makes one bounded structured-output request over at most ten filtered candidates. It returns at most five selected IDs with concise explanations. Invalid/duplicate IDs are rejected. It does not create new venues or perform meal scheduling. Natural-language explanations remain model-generated and should be reviewed alongside source records and confirmation warnings.
+Change a file, save with Ctrl+S, and restart the Gradio app. Edits to form preferences invalidate saved results. The Azure stage makes one bounded structured-output request over at most ten filtered candidates. It returns at most five selected IDs with concise explanations. Invalid/duplicate IDs are rejected. It does not create new venues or perform meal scheduling. Natural-language explanations remain model-generated and should be reviewed alongside source records and confirmation warnings.
 
 ## Verify
 

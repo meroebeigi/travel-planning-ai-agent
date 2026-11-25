@@ -4,8 +4,7 @@
     "name": "Run Travel Planner",
     "type": "debugpy",
     "request": "launch",
-    "module": "streamlit",
-    "args": ["run", "app.py", "--server.headless", "true"],
+    "program": "${workspaceFolder}/app.py",
     "console": "integratedTerminal",
     "envFile": "${workspaceFolder}/.env.local",
     "justMyCode": true

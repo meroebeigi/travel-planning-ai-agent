@@ -1,4 +1,4 @@
-"""Session state key names for the future Streamlit form."""
+"""Session state key names for the future Gradio form."""
 PREFERENCES = "preferences"
 RESULTS = "module_results"
 ITINERARY = "itinerary"
