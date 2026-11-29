@@ -1,3 +1,4 @@
+
 """Launch the Gradio travel planner."""
 import gradio as gr
 
@@ -5,6 +6,9 @@ import gradio as gr
 from ui.preferences import bind_form, render_form
 from ui.theme import launch_options
 
+"""Run the Gradio travel planner: python app.py."""
+from ui.restaurant_results import build_app
+from ui.theme import launch_options
 
 '''def search_restaurants(saved, include_snacks):
     if not saved:

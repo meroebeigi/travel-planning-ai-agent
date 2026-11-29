@@ -1,4 +1,4 @@
-"""Session state key names for the future Streamlit form."""
+"""Reserved context keys for the future central agent; Gradio owns UI session state."""
 PREFERENCES = "preferences"
 RESULTS = "module_results"
 ITINERARY = "itinerary"

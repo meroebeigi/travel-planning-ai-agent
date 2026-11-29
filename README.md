@@ -1,42 +1,74 @@
-# Travel Planning AI Agent
+# Wander · Travel Planning AI Agent
 
-Private three-person course prototype. Copenhagen demo; Streamlit UI and three specialist modules. This commit provides a validated shared contract and a working preferences form and starter modules, not a completed AI itinerary planner.
+A three-person course project. The Gradio planner uses one set of trip preferences to search for accommodation, restaurants, and activities. Pick restaurants by meal and choose activities to build a day-by-day itinerary.
 
-## Setup
+## Run
 
-Requires Python 3.11 or newer.
+Python 3.11+ is required. From the project root:
 
-```sh
+```powershell
 python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# macOS/Linux: source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m unittest discover -s tests
-python -m streamlit run app.py
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe app.py
 ```
 
-## Shared contract
+Open http://localhost:7860. VS Code's **Run Travel Planner** configuration starts the same app.
 
-Import TripPreferences and ModuleResult from shared/models.py. Validate input with shared/validation.py. Use shared/sample_input.json as the fictional Copenhagen example. Unknown fields are rejected to catch independently renamed fields. See docs/FORM_SPEC.md, docs/architecture.md and docs/decisions.md.
+Use `.env.example` as a template for `.env.local`, or set `TRAVEL_ENV_FILE` to an existing private environment file. Activity research uses `DEEPSEEK_API_KEY`. Restaurant discovery uses Google Places.
+
+For the shared form alone, with no API keys:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-form.txt
+.\.venv\Scripts\python.exe preferences_form.py
+```
+
+Open http://localhost:7861. Both entry points use the exact form in `ui/preferences.py`.
+
+## Where to work
+
+```text
+app.py                       Start full Gradio app
+preferences_form.py          Start shared form only
+ui/preferences.py            One form layout, conversion and save/edit handlers
+ui/restaurant_results.py     Meal cards, photos and session choices
+ui/theme.py                  Shared styling and localhost settings
+shared/models.py             Authoritative team schema
+shared/sample_preferences.json  Current schema 1.2 example
+modules/restaurants/main_restaurant.py  Restaurant pipeline
+modules/accommodation.py     Nariman's accommodation search
+modules/activities/           Luiza's DeepSeek activity research
+agent/itinerary.py           Day-by-day itinerary from selected places
+tests/                      Deterministic checks and isolated fixtures
+docs/                       Seven focused project guides
+```
 
 ## Team workflow
 
-| Person | Branch | Module |
+| Person | Branch | Owns |
 | --- | --- | --- |
-| Nariman | feature/flights-hotels | modules/flights_hotels.py |
-| Meroe | feature/restaurants | modules/restaurants.py |
-| Luiza | feature/activities | modules/activities.py |
-| Shared | feature/integration | app.py and agent/ |
+| Nariman | — | Accommodation |
+| Meroe | feature/restaurants | Restaurants |
+| Luiza | feature/activities | Activities |
 
-```sh
-git clone https://github.com/meroebeigi/travel-planning-ai-agent.git
-cd travel-planning-ai-agent
-git fetch origin
-git switch feature/restaurants
+`main` is the shared integration branch. Work on your own branch and merge through a pull request with teammate review. Fetch before synchronizing; preserve local changes before merging. The old codex and integration branches were retired after their work was preserved or merged. Branches do not limit collaborators' repository access.
+
+## Documentation
+
+- [Shared preferences](docs/SHARED_PREFERENCES.md): form, fields, examples and per-meal budget semantics.
+- [Architecture](docs/architecture.md): code flow, file responsibilities and current limitations.
+- [Restaurants](docs/RESTAURANTS.md): live providers, Azure configuration, photos, choices and known limits.
+- [Team](docs/TEAM.md): ownership and collaboration workflow.
+- [Decisions](docs/decisions.md): agreed design decisions.
+- [Experiments](docs/EXPERIMENTS.md): historical provider failures and observed live results.
+- [Course alignment](docs/COURSE_ALIGNMENT.md): assessment expectations and presentation evidence.
+
+## Validate
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests
 ```
 
-Each member selects their branch, commits and pushes, then opens a pull request into main for teammate review. Existing codex branches are retained; use feature branches for new work. Synchronize main regularly. Coordinate schema changes together.
+Tests mock provider/model calls; they do not require keys or make live discovery requests. Synthetic venue data and the legacy schema 1.1 example exist only as test fixtures.
 
-## Next implementation
-
-The preferences form is implemented; see [form quickstart](docs/FORM_QUICKSTART.md). Next, integrate sourced provider tools, implement itinerary scheduling and constraint-driven revisions, and maintain experiment evidence for the presentation. No actual booking or payments. Never commit secrets or traveler data.
+Keep credentials in a private `.env` file. See the restaurant guide for `TRAVEL_ENV_FILE`; copy `.env.example` only as a template. Environment files, logs, virtual environments and backups are ignored. Never commit real traveler details or API responses.
