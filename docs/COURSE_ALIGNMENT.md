@@ -33,7 +33,7 @@ Some lecture title slides label Spring 2026 while the supplied brief states Fall
 
 ## Current implementation: honest status
 - Shared validated preferences and Gradio form exist on main.
-- Restaurant filtering/ranking and live Overpass adapter are on feature/restaurants, PR #1.
+- Restaurant filtering/ranking and Google Places adapter are on feature/restaurants, PR #1.
 - Deterministic filtering is a useful tool, but is not by itself an LLM agent.
 - An Azure client configuration loader exists on the restaurant branch. Local client creation passed; authenticated inference remains untested.
 - Live restaurant requests from the development machine timed out. A provider connection exists in code; a successful live search still needs evidence.

@@ -34,8 +34,7 @@ def suitability(candidate, meal):
     if service == "no":
         return None
     if service == "yes":
-        source = "Google Maps" if candidate.data_status == "live_google_places" else "OpenStreetMap"
-        return "community_reported", f"{source} lists {tag} service; confirm current service and hours."
+        return "community_reported", f"Google Maps lists {tag} service; confirm current service and hours."
     types = {
         "breakfast": {"cafe", "bakery"},
         "lunch": {"restaurant", "cafe", "fast_food", "food_court"},

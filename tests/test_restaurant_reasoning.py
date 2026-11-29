@@ -8,10 +8,10 @@ from tests.test_integration import data
 class ReasoningTests(unittest.TestCase):
     def result(self):
         return RestaurantResult(agent="restaurants",status="partial",recommendations=[
-            RestaurantCandidate(id="osm-node-1",name="Provider record",currency="DKK",
+            RestaurantCandidate(id="google-place-1",name="Provider record",currency="DKK",
                 explanation="Price unknown",cuisine=["Italian"],dietary_options=["vegetarian"],
                 dietary_status="community_reported",allergy_status="none_reported",
-                data_status="live_openstreetmap",reason="Price unknown",score=1,
+                data_status="live_google_places",reason="Price unknown",score=1,
                 confirmation_required=["Confirm price"])])
     def client(self, ids):
         c=MagicMock()
@@ -21,12 +21,12 @@ class ReasoningTests(unittest.TestCase):
                 summary="Confirm unknown details.")))],usage=None)
         return c
     def test_grounded_selection(self):
-        c=self.client(["osm-node-1"])
+        c=self.client(["google-place-1"])
         out=explain_options(data(),self.result(),client=c,deployment="test")
         self.assertEqual(out["status"],"ok")
         self.assertEqual(self.result().recommendations[0].confirmation_required,["Confirm price"])
     def test_invented_or_duplicate_ids_rejected(self):
-        for ids in [["invented"],["osm-node-1","osm-node-1"]]:
+        for ids in [["invented"],["google-place-1","google-place-1"]]:
             out=explain_options(data(),self.result(),client=self.client(ids),deployment="test")
             self.assertEqual(out["status"],"error")
     def test_no_results_no_model_call(self):

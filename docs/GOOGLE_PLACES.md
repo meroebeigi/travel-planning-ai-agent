@@ -1,6 +1,6 @@
 # Google Places discovery
 
-Store GOOGLE_PLACES_API_KEY in the existing local environment file and set TRAVEL_ENV_FILE to its path. Never commit the key. Google is selected automatically when the key is present. RESTAURANT_PROVIDER=google or overpass overrides selection; failures never silently switch sources.
+Store GOOGLE_PLACES_API_KEY in the existing local environment file and set TRAVEL_ENV_FILE to its path. Never commit the key. Restaurant discovery requires this key.
 
 The default search makes at most three Text Search (New) requests per click: restaurant, cafe and bakery, ten records each. Results are deduplicated by place ID. Only city/country and venue category are sent to Google; allergies and other private preferences are filtered locally. Requested meal-service and dietary fields use Google's Enterprise + Atmosphere SKU; configure quotas and billing alerts in Cloud Console. No wildcard field mask, photos, reviews, pagination or automatic retries.
 
