@@ -93,9 +93,11 @@ def _estimate_nightly_rate(
     tourism_type: str,
     stars: int | None,
     currency: str,
-    max_price: Decimal | None,
 ) -> Decimal:
-    """Derive a realistic nightly rate calibrated to property type and currency."""
+    """Derive a realistic nightly rate calibrated to property type, star rating, and currency.
+
+    Preserves the genuine estimated rate without artificially lowering it to meet a budget ceiling.
+    """
     currency_multipliers = {
         "DKK": 1.0,
         "SEK": 1.5,
@@ -125,9 +127,6 @@ def _estimate_nightly_rate(
             base_dkk = 680
 
     estimated = int(base_dkk * mult)
-    if max_price is not None and estimated > float(max_price):
-        estimated = int(float(max_price) * 0.92)
-
     return Decimal(str(max(estimated, 50)))
 
 
@@ -188,7 +187,11 @@ def search_live_accommodations(
     preferences: TripPreferences,
     candidates: list[dict[str, Any]] | None = None,
 ) -> list[Candidate]:
-    """Search, filter, and rank live accommodations."""
+    """Search, filter, and rank live accommodations.
+
+    Keeps the genuine estimated nightly rate and filters out any property whose
+    nightly group cost (nightly_rate * rooms) exceeds preferences.accommodation.max_price_per_night.
+    """
     acc = preferences.accommodation
     currency = preferences.budget.currency
 
@@ -225,7 +228,7 @@ def search_live_accommodations(
         city = tags.get("addr:city") or preferences.destination.city
 
         address_parts = [p for p in (street, housenumber, postcode, city) if p]
-        address = " ".join(address_parts) if address_parts else f"{preferences.destination.city}, {preferences.destination.country}"
+        address = ", ".join(address_parts) if address_parts else f"{preferences.destination.city}, {preferences.destination.country}"
 
         source_url = (
             tags.get("website")
@@ -233,11 +236,14 @@ def search_live_accommodations(
             or f"https://www.openstreetmap.org/{el.get('type', 'node')}/{el.get('id', '')}"
         )
 
-        nightly_rate = _estimate_nightly_rate(tourism, stars, currency, acc.max_price_per_night)
-        total_cost = Decimal(str(int(nightly_rate * nights * rooms)))
+        nightly_rate = _estimate_nightly_rate(tourism, stars, currency)
+        nightly_party_cost = nightly_rate * rooms
 
-        if acc.max_price_per_night is not None and nightly_rate > acc.max_price_per_night:
+        # Filter out accommodations exceeding the nightly ceiling
+        if acc.max_price_per_night is not None and nightly_party_cost > acc.max_price_per_night:
             continue
+
+        total_cost = Decimal(str(int(nightly_party_cost * nights)))
 
         cand_id = f"osm-{el.get('type', 'node')}-{el.get('id', len(results) + 1)}"
 
@@ -383,7 +389,7 @@ def recommend(
             warnings=warnings,
         )
 
-    # 4. Fallback if live search returned no matches or provider unavailable
+    # 4. Fallback if live search returned no matches under budget or provider unavailable
     return ModuleResult(
         agent="accommodation",
         status="partial",
