@@ -190,22 +190,6 @@
           "title": "Includes Destination Travel",
           "type": "boolean"
         },
-        "flights_limit": {
-          "anyOf": [
-            {
-              "minimum": 0.0,
-              "type": "number"
-            },
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Flights Limit"
-        },
         "accommodation_limit": {
           "anyOf": [
             {
@@ -301,58 +285,6 @@
         "timezone"
       ],
       "title": "Destination",
-      "type": "object"
-    },
-    "Flights": {
-      "additionalProperties": false,
-      "properties": {
-        "already_booked": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Already Booked"
-        },
-        "search_requested": {
-          "default": false,
-          "title": "Search Requested",
-          "type": "boolean"
-        },
-        "origin_city": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Origin City"
-        },
-        "booked_total_cost": {
-          "anyOf": [
-            {
-              "minimum": 0.0,
-              "type": "number"
-            },
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Booked Total Cost"
-        }
-      },
-      "title": "Flights",
       "type": "object"
     },
     "Food": {
@@ -602,7 +534,6 @@
         "arrival_mode": {
           "default": "train",
           "enum": [
-            "flight",
             "train",
             "bus",
             "car",
@@ -662,9 +593,6 @@
     },
     "trip": {
       "$ref": "#/$defs/Trip"
-    },
-    "flights": {
-      "$ref": "#/$defs/Flights"
     },
     "accommodation": {
       "$ref": "#/$defs/Accommodation"

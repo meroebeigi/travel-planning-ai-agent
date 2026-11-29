@@ -1,26 +1,14 @@
-"""Accommodation and flight recommendation module with live search integration."""
+"""Accommodation recommendations from OpenStreetMap."""
 
-import json
-import logging
-import os
-import urllib.parse
-import urllib.request
 from decimal import Decimal
 from typing import Any
 
+from modules.overpass import search_named_places
 from shared.models import (
     Candidate,
     ModuleResult,
     TripPreferences,
 )
-
-logger = logging.getLogger(__name__)
-
-OVERPASS_ENDPOINTS = [
-    os.environ.get("OVERPASS_URL", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"),
-    "https://overpass.kumi.systems/api/interpreter",
-    "https://overpass-api.de/api/interpreter",
-]
 
 
 def _get_osm_type_regex(types: list[str]) -> str:
@@ -39,54 +27,8 @@ def _get_osm_type_regex(types: list[str]) -> str:
 
 def search_osm_accommodations(preferences: TripPreferences) -> list[dict[str, Any]]:
     """Query live accommodation in destination city via OpenStreetMap Overpass API."""
-    city = preferences.destination.city
-    country = preferences.destination.country
     type_regex = _get_osm_type_regex(preferences.accommodation.types)
-
-    is_copenhagen = city.casefold() == "copenhagen" and country.casefold() == "denmark"
-
-    if is_copenhagen:
-        query = f"""[out:json][timeout:20];
-(
-  nwr(55.665,12.55,55.69,12.59)["tourism"~"{type_regex}"]["name"];
-);
-out center tags 50;"""
-    else:
-        c_json = json.dumps(country)
-        city_json = json.dumps(city)
-        query = f"""[out:json][timeout:25];
-(
-  area["boundary"="administrative"]["admin_level"="2"]["name"={c_json}];
-  area["boundary"="administrative"]["admin_level"="2"]["name:en"={c_json}];
-)->.country;
-(
-  area(area.country)["boundary"="administrative"]["name"={city_json}];
-  area(area.country)["boundary"="administrative"]["name:en"={city_json}];
-)->.city;
-(
-  nwr(area.city)["tourism"~"{type_regex}"]["name"];
-);
-out center tags 50;"""
-
-    for endpoint in OVERPASS_ENDPOINTS:
-        try:
-            req = urllib.request.Request(
-                endpoint,
-                data=urllib.parse.urlencode({"data": query}).encode(),
-                headers={
-                    "User-Agent": "TravelPlanningCoursePrototype/1.0 (+https://github.com/meroebeigi)",
-                    "Content-Type": "application/x-www-form-urlencoded",
-                },
-            )
-            with urllib.request.urlopen(req, timeout=18) as resp:
-                data = json.loads(resp.read().decode())
-                elements = data.get("elements", [])
-                if elements:
-                    return elements
-        except Exception as e:
-            logger.debug("Overpass endpoint %s failed: %s", endpoint, e)
-            continue
-    return []
+    return search_named_places(preferences, f'["tourism"~"{type_regex}"]')
 
 
 def _estimate_nightly_rate(
@@ -94,10 +36,7 @@ def _estimate_nightly_rate(
     stars: int | None,
     currency: str,
 ) -> Decimal:
-    """Derive a realistic nightly rate calibrated to property type, star rating, and currency.
-
-    Preserves the genuine estimated rate without artificially lowering it to meet a budget ceiling.
-    """
+    """Estimate a nightly room rate from property type and star classification."""
     currency_multipliers = {
         "DKK": 1.0,
         "SEK": 1.5,
@@ -127,11 +66,10 @@ def _estimate_nightly_rate(
             base_dkk = 680
 
     estimated = int(base_dkk * mult)
-    return Decimal(str(max(estimated, 50)))
+    return Decimal(estimated)
 
 
 def build_explanation(
-    name: str,
     tourism_type: str,
     area_or_address: str | None,
     stars: int | None,
@@ -141,45 +79,15 @@ def build_explanation(
     rooms: int,
     preferences: TripPreferences,
 ) -> str:
-    """Generate candidate explanation using LLM if available, or rich deterministic template."""
+    """Describe the property and the estimated cost for the requested stay."""
     currency = preferences.budget.currency
     travelers_count = preferences.travelers.adults + preferences.travelers.children
-    interests = ", ".join(preferences.interests.categories) if preferences.interests.categories else "sightseeing"
 
-    # Try LLM explanation if OpenAI configured
-    try:
-        from shared.llm_config import create_client
-
-        client, model = create_client()
-        prompt = (
-            f"You are a travel planning expert. In 2 concise sentences, explain why the accommodation '{name}' "
-            f"({tourism_type}, located in/near {area_or_address or preferences.destination.city}) is a great choice for "
-            f"{travelers_count} traveler(s) visiting for {nights} nights ({rooms} room(s)). "
-            f"Their interests include {interests}, pace is {preferences.travel_style.pace}. "
-            f"Nightly rate is {nightly_rate} {currency} (total {total_cost} {currency})."
-        )
-        resp = client.chat.completions.create(
-            model=model,
-            messages=[
-                {"role": "system", "content": "You provide helpful, concise travel advice."},
-                {"role": "user", "content": prompt},
-            ],
-            max_tokens=120,
-            temperature=0.3,
-        )
-        content = resp.choices[0].message.content
-        if content and content.strip():
-            return content.strip()
-    except Exception:
-        pass
-
-    # Deterministic fallback explanation
     star_str = f" ({stars}-star)" if stars else ""
     return (
-        f"Well-rated {tourism_type}{star_str} in {area_or_address or preferences.destination.city} matching your "
-        f"{nights}-night stay for {travelers_count} traveler(s) in {rooms} room(s). "
-        f"Estimated at {nightly_rate} {currency}/night (total {total_cost} {currency}), "
-        f"fitting your trip pace ({preferences.travel_style.pace}) and interests in {interests}."
+        f"{tourism_type.capitalize()}{star_str} in {area_or_address or preferences.destination.city}. "
+        f"Estimated at {nightly_rate} {currency} per room per night. "
+        f"Estimated total for {nights} night(s), {travelers_count} traveler(s), and {rooms} room(s) is {total_cost} {currency}."
     )
 
 
@@ -187,11 +95,7 @@ def search_live_accommodations(
     preferences: TripPreferences,
     candidates: list[dict[str, Any]] | None = None,
 ) -> list[Candidate]:
-    """Search, filter, and rank live accommodations.
-
-    Keeps the genuine estimated nightly rate and filters out any property whose
-    nightly group cost (nightly_rate * rooms) exceeds preferences.accommodation.max_price_per_night.
-    """
+    """Search live accommodations and filter by estimated nightly room rate."""
     acc = preferences.accommodation
     currency = preferences.budget.currency
 
@@ -228,7 +132,7 @@ def search_live_accommodations(
         city = tags.get("addr:city") or preferences.destination.city
 
         address_parts = [p for p in (street, housenumber, postcode, city) if p]
-        address = ", ".join(address_parts) if address_parts else f"{preferences.destination.city}, {preferences.destination.country}"
+        address = " ".join(address_parts) if address_parts else f"{preferences.destination.city}, {preferences.destination.country}"
 
         source_url = (
             tags.get("website")
@@ -238,17 +142,14 @@ def search_live_accommodations(
 
         nightly_rate = _estimate_nightly_rate(tourism, stars, currency)
         nightly_party_cost = nightly_rate * rooms
+        total_cost = nightly_party_cost * nights
 
-        # Filter out accommodations exceeding the nightly ceiling
         if acc.max_price_per_night is not None and nightly_party_cost > acc.max_price_per_night:
             continue
-
-        total_cost = Decimal(str(int(nightly_party_cost * nights)))
 
         cand_id = f"osm-{el.get('type', 'node')}-{el.get('id', len(results) + 1)}"
 
         explanation = build_explanation(
-            name=name,
             tourism_type=tourism,
             area_or_address=address,
             stars=stars,
@@ -275,60 +176,6 @@ def search_live_accommodations(
             break
 
     return results
-
-
-def search_live_flights(
-    origin: str,
-    destination: str,
-    departure_date: str,
-    return_date: str | None = None,
-    adults: int = 1,
-    currency: str = "DKK",
-    max_budget: float | None = None,
-) -> list[dict[str, Any]]:
-    """Live flight search function ready for Amadeus, SerpApi, or coordinator integration."""
-    amadeus_client_id = os.environ.get("AMADEUS_CLIENT_ID")
-    amadeus_client_secret = os.environ.get("AMADEUS_CLIENT_SECRET")
-
-    if amadeus_client_id and amadeus_client_secret:
-        try:
-            token_url = "https://test.api.amadeus.com/v1/security/oauth2/token"
-            token_data = urllib.parse.urlencode({
-                "grant_type": "client_credentials",
-                "client_id": amadeus_client_id,
-                "client_secret": amadeus_client_secret,
-            }).encode()
-            token_req = urllib.request.Request(token_url, data=token_data)
-            with urllib.request.urlopen(token_req, timeout=10) as t_resp:
-                token = json.loads(t_resp.read().decode()).get("access_token")
-
-            search_url = (
-                f"https://test.api.amadeus.com/v2/shopping/flight-offers?"
-                f"originLocationCode={origin}&destinationLocationCode={destination}&"
-                f"departureDate={departure_date}&adults={adults}&currencyCode={currency}&max=5"
-            )
-            if return_date:
-                search_url += f"&returnDate={return_date}"
-
-            s_req = urllib.request.Request(search_url, headers={"Authorization": f"Bearer {token}"})
-            with urllib.request.urlopen(s_req, timeout=15) as s_resp:
-                offers = json.loads(s_resp.read().decode()).get("data", [])
-                return offers
-        except Exception as e:
-            logger.debug("Amadeus flight search error: %s", e)
-
-    return [
-        {
-            "origin": origin,
-            "destination": destination,
-            "departure_date": departure_date,
-            "return_date": return_date,
-            "adults": adults,
-            "currency": currency,
-            "status": "search_ready",
-            "message": "Flight search provider ready. Configure AMADEUS_CLIENT_ID and AMADEUS_CLIENT_SECRET for live GDS fares.",
-        }
-    ]
 
 
 def recommend(
@@ -389,7 +236,7 @@ def recommend(
             warnings=warnings,
         )
 
-    # 4. Fallback if live search returned no matches under budget or provider unavailable
+    # 4. Fallback if live search returned no matches or provider unavailable
     return ModuleResult(
         agent="accommodation",
         status="partial",

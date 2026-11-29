@@ -5,6 +5,7 @@
     "type": "debugpy",
     "request": "launch",
     "program": "${workspaceFolder}/app.py",
+    "args": [],
     "console": "integratedTerminal",
     "envFile": "${workspaceFolder}/.env.local",
     "justMyCode": true

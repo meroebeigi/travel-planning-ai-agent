@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import MagicMock
 from types import SimpleNamespace
-from modules.restaurants.reasoning import explain_options, ReasoningOutput, Selection
+from modules.restaurants.main_restaurant import explain_options, ReasoningOutput, Selection
 from modules.restaurants import RestaurantResult, RestaurantCandidate
 from tests.test_integration import data
 
