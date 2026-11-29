@@ -25,9 +25,7 @@ $env:TRAVEL_ENV_FILE = 'C:\path\to\your\.env'
 .\.venv\Scripts\python.exe app.py
 ```
 
-- Google: GOOGLE_PLACES_API_KEY. Google is selected when this key exists.
-- Optional provider override: RESTAURANT_PROVIDER=google or overpass.
-- Optional OpenStreetMap endpoint: OVERPASS_URL, an HTTPS interpreter; current default is https://maps.mail.ru/osm/tools/overpass/api/interpreter.
+- Google: GOOGLE_PLACES_API_KEY. This key is required for restaurant search.
 - Azure: AZURE_OPENAI_API_KEY, AZURE_OPENAI_ENDPOINT and AZURE_OPENAI_DEPLOYMENT. Existing OPENAI_API_KEY / OPENAI_ENDPOINT aliases also work.
 - Direct OpenAI: OPENAI_API_KEY and OPENAI_MODEL, with no Azure endpoint.
 
@@ -35,7 +33,7 @@ The key is never exposed in browser URLs or prompts. Restrict Google access to P
 
 ## Discovery, constraints and ranking
 
-Google requests restaurant, cafe and bakery categories, up to ten records per category, deduplicated by place ID. Only destination city/country/category go to Google. There is no pagination or automatic retry, and text search is not a guarantee of exhaustive or exact municipal coverage. OpenStreetMap resolves matching country/city administrative areas, up to 1,000 records; naming and service availability can limit results. There is no Copenhagen-specific boundary.
+Google requests restaurant, cafe and bakery categories, up to ten records per category, deduplicated by place ID. Only destination city/country/category go to Google. There is no pagination or automatic retry, and text search is not a guarantee of exhaustive or exact municipal coverage.
 
 Explicit diets must be reported in the source; cuisine never proves a diet or allergy safety. Known allergen conflicts are excluded, and cross-contact requires direct confirmation. Optional coordinator-supplied area, distance and meal-time constraints are applied when available. The default form search does not provide a precise meal time or hotel routing origin.
 
@@ -60,4 +58,3 @@ Tests use mocked HTTP/model calls and synthetic fixtures only. Actual observatio
 - [Google Places photos](https://developers.google.com/maps/documentation/places/web-service/place-photos)
 - [Google attribution policies](https://developers.google.com/maps/documentation/places/web-service/policies)
 - [Google price-range semantics](https://developers.google.com/maps/documentation/places/web-service/reference/rest/v1/places#PriceRange)
-- [OpenStreetMap attribution](https://www.openstreetmap.org/copyright)

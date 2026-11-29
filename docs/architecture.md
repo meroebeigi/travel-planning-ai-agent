@@ -8,7 +8,7 @@
 
 ## Restaurant path
 
-Validated preferences → live Google Places or OpenStreetMap records → Python hard constraints and ranking → meal categories and price-range matching → one grounded Azure explanation → optional Google photo resolution → Gradio cards.
+Validated preferences → live Google Places records → Python hard constraints and ranking → meal categories and price-range matching → one grounded Azure explanation → optional Google photo resolution → Gradio cards.
 
 `modules/restaurants/main_restaurant.py` contains discovery, normalized result classes, filtering, meal grouping, model explanations and photo resolution. It has no UI framework dependency. `ui/restaurant_results.py` displays results and stores one visit choice per venue in Gradio session state. Switching meal categories or making choices does not call providers again. `ui/theme.py` contains shared presentation settings.
 

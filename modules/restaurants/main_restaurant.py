@@ -1,6 +1,6 @@
 """Restaurant recommendation pipeline for Member 2.
 
-Process: shared form preferences -> live Google Places or OpenStreetMap search
+Process: shared form preferences -> live Google Places search
 -> hard-constraint filtering -> deterministic ranking -> breakfast/lunch/dinner
 and optional snack groups with budget checks -> Azure explanations -> UI cards.
 
@@ -23,7 +23,7 @@ from math import radians, sin, cos, asin, sqrt
 from pathlib import Path
 from typing import Literal
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlparse
+from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
@@ -131,70 +131,14 @@ def search_google(preferences, *, categories=("restaurant", "cafe", "bakery"), p
 
 
 # ========================================================================
-# Provider selection and OpenStreetMap discovery
+# Restaurant discovery
 # ========================================================================
 
 class DiscoveryError(RuntimeError):
     pass
 
 def search_live(preferences):
-    p = TripPreferences.model_validate(preferences)
-    config = settings()
-    selected = config.get("RESTAURANT_PROVIDER", "google" if config.get("GOOGLE_PLACES_API_KEY") else "overpass")
-    if selected == "google":
-        return search_google(p)
-    if selected != "overpass":
-        raise DiscoveryError("RESTAURANT_PROVIDER must be google or overpass")
-    # Only city/country are transmitted, never diets, allergies or traveler details.
-    country, city = json.dumps(p.destination.country), json.dumps(p.destination.city)
-    query = f'''[out:json][timeout:25];
-(area["boundary"="administrative"]["admin_level"="2"]["name"={country}];
- area["boundary"="administrative"]["admin_level"="2"]["name:en"={country}];)->.country;
-(area(area.country)["boundary"="administrative"]["name"={city}];
- area(area.country)["boundary"="administrative"]["name:en"={city}];)->.city;
-(nwr(area.city)["amenity"~"^(restaurant|cafe|fast_food|food_court|ice_cream)$"]["name"];
- nwr(area.city)["shop"="bakery"]["name"];);
-out center tags 1000;'''
-    endpoint = os.environ.get("OVERPASS_URL", "https://maps.mail.ru/osm/tools/overpass/api/interpreter")
-    if not endpoint.startswith("https://"):
-        raise DiscoveryError("OVERPASS_URL must use HTTPS")
-    request = Request(endpoint, data=urlencode({"data":query}).encode(),
-                      headers={"User-Agent":"TravelPlanningCoursePrototype/1.0 (+https://github.com/meroebeigi)",
-                               "Content-Type":"application/x-www-form-urlencoded"})
-    try:
-        with urlopen(request, timeout=40) as response:
-            raw=response.read(8_000_001)
-        if len(raw)>8_000_000:
-            raise DiscoveryError("Restaurant response exceeded the size limit")
-        payload=json.loads(raw)
-        if payload.get("remark"):
-            raise DiscoveryError("Provider returned an incomplete query; retry later")
-        if not isinstance(payload.get("elements"),list):
-            raise DiscoveryError("Invalid restaurant provider response")
-    except (URLError, TimeoutError, ValueError) as error:
-        raise DiscoveryError("Live restaurant search unavailable; please retry later") from error
-    fetched=datetime.now(timezone.utc).isoformat()
-    rows=[]
-    for e in payload["elements"]:
-        t=e.get("tags",{})
-        if not t.get("name"):
-            continue
-        coords=e.get("center") or e
-        address=" ".join(filter(None,[t.get("addr:street"),t.get("addr:housenumber"),t.get("addr:postcode"),t.get("addr:city")])) or None
-        diet=[key.removeprefix("diet:") for key,value in t.items() if key.startswith("diet:") and value in ("yes","only")]
-        rows.append({"id":f"osm-{e['type']}-{e['id']}", "name":t["name"],
-            "city":p.destination.city,"country":p.destination.country,
-            "area":t.get("addr:suburb",""),"address":address,
-            "coordinates":{"latitude":coords["lat"],"longitude":coords["lon"]} if "lat" in coords else None,
-            "cuisine":[v.strip() for v in t.get("cuisine","").split(";") if v.strip()],
-            "dietary_options":diet,"dietary_status":"community_reported","allergens":[],
-            "price_per_person":None,"currency":p.budget.currency,"opening_hours":None,
-            "opening_hours_raw":t.get("opening_hours"),"source_url":f"https://www.openstreetmap.org/{e['type']}/{e['id']}",
-            "website":t.get("website") or t.get("contact:website"),
-            "venue_type":t.get("amenity") or t.get("shop", "restaurant"),
-            "meal_services":{meal:t[meal] for meal in ("breakfast", "lunch", "dinner", "snack") if meal in t},
-            "data_status":"live_openstreetmap","checked_at":fetched})
-    return rows
+    return search_google(TripPreferences.model_validate(preferences))
 
 
 # ========================================================================
@@ -397,8 +341,7 @@ def suitability(candidate, meal):
     if service == "no":
         return None
     if service == "yes":
-        source = "Google Maps" if candidate.data_status == "live_google_places" else "OpenStreetMap"
-        return "community_reported", f"{source} lists {tag} service; confirm current service and hours."
+        return "community_reported", f"Google Maps lists {tag} service; confirm current service and hours."
     types = {
         "breakfast": {"cafe", "bakery"},
         "lunch": {"restaurant", "cafe", "fast_food", "food_court"},
@@ -569,4 +512,4 @@ def recommend_with_reasoning(preferences, *, include_snacks=True, include_photos
 def safe_source(url):
     """Allow only known HTTPS map hosts for public source/profile links."""
     parsed = urlparse(url or "")
-    return parsed.scheme == "https" and parsed.hostname in ("www.openstreetmap.org", "maps.google.com", "www.google.com")
+    return parsed.scheme == "https" and parsed.hostname in ("maps.google.com", "www.google.com")
