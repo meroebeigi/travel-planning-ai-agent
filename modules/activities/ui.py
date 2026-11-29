@@ -23,6 +23,7 @@ INITIAL_ACTIVITY_STATE = {
     "activities": [],
     "preferences": {},
     "selected_activities": [],
+    "unscheduled_activities": {},
 }
 
 PREFERENCE_CHOICES = [item.value for item in Preference]
@@ -46,7 +47,9 @@ def discover_activities(
     state["activities"] = []
     state["preferences"] = {}
     state["selected_activities"] = []
-
+    state["unscheduled_activities"] = {}
+    state.pop("itinerary", None)
+    
     yield "Searching for activities...", state
 
     try:
@@ -61,6 +64,7 @@ def discover_activities(
             else activity
             for activity in activities
         ]
+
 
         logger.info(
             "Discovered %d activities in %s",
@@ -105,7 +109,7 @@ def update_preference(
     state["selected_activities"] = [
         {
             **activity,
-            "preference": preferences[activity["id"]],
+            "preference": preferences.get(activity["id"]),
         }
         for activity in state.get("activities", [])
         if preferences.get(activity["id"]) is not None
