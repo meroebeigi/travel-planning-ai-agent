@@ -14,16 +14,10 @@
   "trip": {
     "arrival_at": "2026-12-10T10:00:00+01:00",
     "departure_at": "2026-12-13T18:00:00+01:00",
-    "arrival_location": "Copenhagen Airport",
-    "departure_location": "Copenhagen Airport",
-    "arrival_mode": "flight",
+    "arrival_location": "Copenhagen Central Station",
+    "departure_location": "Copenhagen Central Station",
+    "arrival_mode": "train",
     "destination_travel_total_cost": null
-  },
-  "flights": {
-    "already_booked": true,
-    "search_requested": false,
-    "origin_city": null,
-    "booked_total_cost": null
   },
   "accommodation": {
     "needed": true,

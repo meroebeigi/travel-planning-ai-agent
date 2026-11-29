@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.2",
+  "trip_id": "trip_aarhus_example",
+  "destination": {
+    "city": "Aarhus",
+    "country": "Denmark",
+    "timezone": "Europe/Copenhagen"
+  },
+  "travelers": {
+    "adults": 2,
+    "children": 0,
+    "child_ages": []
+  },
+  "trip": {
+    "arrival_at": "2026-12-10T10:00:00+01:00",
+    "departure_at": "2026-12-13T18:00:00+01:00",
+    "arrival_location": "Aarhus Central Station",
+    "departure_location": "Aarhus Central Station",
+    "arrival_mode": "train",
+    "destination_travel_total_cost": null
+  },
+  "accommodation": {
+    "needed": true,
+    "already_booked": false,
+    "name": null,
+    "address": null,
+    "booked_total_cost": null,
+    "check_in_time": null,
+    "check_out_time": null,
+    "types": [
+      "hotel"
+    ],
+    "preferred_area": null,
+    "max_price_per_night": "800",
+    "rooms": 1,
+    "check_in_date": "2026-12-10",
+    "check_out_date": "2026-12-13"
+  },
+  "budget": {
+    "currency": "DKK",
+    "total": "6000",
+    "includes_destination_travel": false,
+    "accommodation_limit": null,
+    "food_limit": "1600",
+    "activities_limit": null,
+    "transportation_limit": null
+  },
+  "interests": {
+    "categories": [
+      "history",
+      "architecture"
+    ],
+    "other": "",
+    "avoid": []
+  },
+  "food": {
+    "cuisines": [],
+    "dietary_restrictions": [
+      "vegetarian"
+    ],
+    "allergies": [],
+    "preferred_meal_budget": null,
+    "meals_per_day": 3,
+    "meal_budgets": {
+      "breakfast": {
+        "minimum": "50",
+        "maximum": "300",
+        "strict_maximum": false
+      },
+      "lunch": {
+        "minimum": "50",
+        "maximum": "300",
+        "strict_maximum": false
+      },
+      "dinner": {
+        "minimum": "50",
+        "maximum": "300",
+        "strict_maximum": false
+      },
+      "snacks": {
+        "minimum": "50",
+        "maximum": "300",
+        "strict_maximum": false
+      }
+    }
+  },
+  "travel_style": {
+    "pace": "balanced",
+    "transport": [
+      "walking",
+      "public_transit"
+    ],
+    "max_walking_minutes_per_day": 90,
+    "accessibility_needs": [],
+    "must_visit": []
+  },
+  "notes": ""
+}

@@ -8,7 +8,7 @@ def budget_warnings(p: TripPreferences) -> list[str]:
     warnings = []
     if p.accommodation.needed and p.accommodation.already_booked and p.accommodation.booked_total_cost is None:
         warnings.append("Booked accommodation cost is unknown")
-    travel = p.flights.booked_total_cost if p.trip.arrival_mode == "flight" else p.trip.destination_travel_total_cost
+    travel = p.trip.destination_travel_total_cost
     if p.budget.includes_destination_travel and travel is None:
         warnings.append("Destination travel cost is unknown")
     committed = (p.accommodation.booked_total_cost or 0) if p.accommodation.needed and p.accommodation.already_booked else 0

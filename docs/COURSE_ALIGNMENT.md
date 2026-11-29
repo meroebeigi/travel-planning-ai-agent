@@ -32,19 +32,16 @@ Lecture exercises are teaching examples, not automatically additional final-proj
 Some lecture title slides label Spring 2026 while the supplied brief states Fall 2026. Use the Fall brief for project dates and assessment; do not infer new requirements from title-slide inconsistencies. This review used extracted text, not a visual audit of every slide diagram.
 
 ## Current implementation: honest status
-- Shared validated preferences and Gradio form exist on main.
-- Restaurant filtering/ranking and Google Places adapter are on feature/restaurants, PR #1.
-- Deterministic filtering is a useful tool, but is not by itself an LLM agent.
-- An Azure client configuration loader exists on the restaurant branch. Local client creation passed; authenticated inference remains untested.
-- Live restaurant requests from the development machine timed out. A provider connection exists in code; a successful live search still needs evidence.
-- No LLM-led search/observe/revise loop is implemented yet.
-- Accommodation/activity modules and itinerary coordinator still contain scaffolds. Session preference storage is not long-term memory or a graph checkpoint.
-- Missing prices, complex opening hours and dietary uncertainty remain explicit; do not claim complete budget or allergy verification.
+- Shared preferences schema 1.2 and the standalone form were merged to main through PR #2. The local cleanup reuses one Gradio form layout in standalone/full entry points.
+- Restaurant live Google discovery, filtering, meal ranges, photos and grounded Azure explanations work locally. Live Aarhus observations are recorded in [Experiments](EXPERIMENTS.md). Azure explanations have also failed on some retries; deterministic results remain available.
+- Restaurant work remains on feature/restaurants and in local unpublished changes; PR #1 is closed without merging.
+- No autonomous search/observe/revise loop or LangChain implementation exists. Accommodation, activities and central scheduling still contain scaffolds. Session choices are not long-term memory or itinerary integration.
+- Missing prices, holiday hours and dietary/allergy uncertainty remain explicit. General venue ranges are not guaranteed meal costs.
 
 ## Recommended next implementation
 These are project recommendations derived from the course, not extra instructor mandates.
 
-1. Verify Azure authentication with a small bounded request and establish one successful real restaurant search. Record provider/model/deployment, date, outcome and any failures without secrets.
+1. Improve reliability of Azure structured explanations and record reproducible live tests with provider/model/deployment, date, outcomes and failures, without secrets. Successful search and Azure calls have already been observed.
 2. Add a restaurant agent with a narrow typed search tool. It receives validated food/location/budget context from the form, calls discovery, observes results, and returns validated candidate IDs and short evidence-based explanations. It must never invent venues, prices or allergy assurances.
 3. Keep hard constraints in Python. Model ranking or explanations cannot restore candidates rejected by hard constraints.
 4. Add a bounded decision loop: search → evaluate constraints/evidence → refine a permitted search parameter or ask the user about an infeasible request → return. Never relax allergies or explicit dietary requirements without user choice. Cap tool calls, tokens, duration and retries.

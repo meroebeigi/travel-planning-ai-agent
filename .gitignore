@@ -7,3 +7,7 @@ __pycache__/
 .test-deps/
 dist/
 .DS_Store
+
+# Local runtime output and backup archives
+*.log
+backups/

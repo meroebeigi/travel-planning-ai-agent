@@ -1,0 +1,628 @@
+{
+  "$defs": {
+    "Accommodation": {
+      "additionalProperties": false,
+      "properties": {
+        "needed": {
+          "default": true,
+          "title": "Needed",
+          "type": "boolean"
+        },
+        "already_booked": {
+          "default": false,
+          "title": "Already Booked",
+          "type": "boolean"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "address": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Address"
+        },
+        "booked_total_cost": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Booked Total Cost"
+        },
+        "check_in_time": {
+          "anyOf": [
+            {
+              "format": "time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Check In Time"
+        },
+        "check_out_time": {
+          "anyOf": [
+            {
+              "format": "time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Check Out Time"
+        },
+        "types": {
+          "items": {
+            "enum": [
+              "hotel",
+              "hostel",
+              "apartment",
+              "guesthouse",
+              "other"
+            ],
+            "type": "string"
+          },
+          "title": "Types",
+          "type": "array"
+        },
+        "preferred_area": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Preferred Area"
+        },
+        "max_price_per_night": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Price Per Night"
+        },
+        "rooms": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Rooms",
+          "type": "integer"
+        },
+        "check_in_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Check In Date"
+        },
+        "check_out_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Check Out Date"
+        }
+      },
+      "title": "Accommodation",
+      "type": "object"
+    },
+    "Budget": {
+      "additionalProperties": false,
+      "properties": {
+        "currency": {
+          "default": "DKK",
+          "enum": [
+            "DKK",
+            "EUR",
+            "USD",
+            "GBP",
+            "SEK",
+            "NOK"
+          ],
+          "title": "Currency",
+          "type": "string"
+        },
+        "total": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Total"
+        },
+        "includes_destination_travel": {
+          "default": false,
+          "title": "Includes Destination Travel",
+          "type": "boolean"
+        },
+        "accommodation_limit": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Accommodation Limit"
+        },
+        "food_limit": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Food Limit"
+        },
+        "activities_limit": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Activities Limit"
+        },
+        "transportation_limit": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Transportation Limit"
+        }
+      },
+      "required": [
+        "total"
+      ],
+      "title": "Budget",
+      "type": "object"
+    },
+    "Destination": {
+      "additionalProperties": false,
+      "properties": {
+        "city": {
+          "minLength": 1,
+          "title": "City",
+          "type": "string"
+        },
+        "country": {
+          "minLength": 1,
+          "title": "Country",
+          "type": "string"
+        },
+        "timezone": {
+          "title": "Timezone",
+          "type": "string"
+        }
+      },
+      "required": [
+        "city",
+        "country",
+        "timezone"
+      ],
+      "title": "Destination",
+      "type": "object"
+    },
+    "Food": {
+      "additionalProperties": false,
+      "properties": {
+        "cuisines": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Cuisines",
+          "type": "array"
+        },
+        "dietary_restrictions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Dietary Restrictions",
+          "type": "array"
+        },
+        "allergies": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Allergies",
+          "type": "array"
+        },
+        "preferred_meal_budget": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Preferred Meal Budget"
+        },
+        "meals_per_day": {
+          "default": 3,
+          "maximum": 5,
+          "minimum": 1,
+          "title": "Meals Per Day",
+          "type": "integer"
+        },
+        "meal_budgets": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MealBudget"
+          },
+          "propertyNames": {
+            "enum": [
+              "breakfast",
+              "lunch",
+              "dinner",
+              "snacks"
+            ]
+          },
+          "title": "Meal Budgets",
+          "type": "object"
+        }
+      },
+      "title": "Food",
+      "type": "object"
+    },
+    "Interests": {
+      "additionalProperties": false,
+      "properties": {
+        "categories": {
+          "items": {
+            "enum": [
+              "museums",
+              "history",
+              "architecture",
+              "nature",
+              "shopping",
+              "nightlife",
+              "adventure",
+              "local_experiences",
+              "other"
+            ],
+            "type": "string"
+          },
+          "title": "Categories",
+          "type": "array"
+        },
+        "other": {
+          "default": "",
+          "title": "Other",
+          "type": "string"
+        },
+        "avoid": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Avoid",
+          "type": "array"
+        }
+      },
+      "title": "Interests",
+      "type": "object"
+    },
+    "MealBudget": {
+      "additionalProperties": false,
+      "properties": {
+        "minimum": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Minimum"
+        },
+        "maximum": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Maximum"
+        },
+        "strict_maximum": {
+          "default": false,
+          "title": "Strict Maximum",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "minimum",
+        "maximum"
+      ],
+      "title": "MealBudget",
+      "type": "object"
+    },
+    "TravelStyle": {
+      "additionalProperties": false,
+      "properties": {
+        "pace": {
+          "default": "balanced",
+          "enum": [
+            "relaxed",
+            "balanced",
+            "busy"
+          ],
+          "title": "Pace",
+          "type": "string"
+        },
+        "transport": {
+          "items": {
+            "enum": [
+              "walking",
+              "public_transit",
+              "taxi",
+              "bicycle",
+              "car"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Transport",
+          "type": "array"
+        },
+        "max_walking_minutes_per_day": {
+          "default": 90,
+          "minimum": 0,
+          "title": "Max Walking Minutes Per Day",
+          "type": "integer"
+        },
+        "accessibility_needs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Accessibility Needs",
+          "type": "array"
+        },
+        "must_visit": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Must Visit",
+          "type": "array"
+        }
+      },
+      "title": "TravelStyle",
+      "type": "object"
+    },
+    "Travelers": {
+      "additionalProperties": false,
+      "properties": {
+        "adults": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Adults",
+          "type": "integer"
+        },
+        "children": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Children",
+          "type": "integer"
+        },
+        "child_ages": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Child Ages",
+          "type": "array"
+        }
+      },
+      "title": "Travelers",
+      "type": "object"
+    },
+    "Trip": {
+      "additionalProperties": false,
+      "properties": {
+        "arrival_at": {
+          "format": "date-time",
+          "title": "Arrival At",
+          "type": "string"
+        },
+        "departure_at": {
+          "format": "date-time",
+          "title": "Departure At",
+          "type": "string"
+        },
+        "arrival_location": {
+          "minLength": 1,
+          "title": "Arrival Location",
+          "type": "string"
+        },
+        "departure_location": {
+          "minLength": 1,
+          "title": "Departure Location",
+          "type": "string"
+        },
+        "arrival_mode": {
+          "default": "train",
+          "enum": [
+            "train",
+            "bus",
+            "car",
+            "other"
+          ],
+          "title": "Arrival Mode",
+          "type": "string"
+        },
+        "destination_travel_total_cost": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Destination Travel Total Cost"
+        }
+      },
+      "required": [
+        "arrival_at",
+        "departure_at",
+        "arrival_location",
+        "departure_location"
+      ],
+      "title": "Trip",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "1.2",
+      "enum": [
+        "1.1",
+        "1.2"
+      ],
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "trip_id": {
+      "minLength": 1,
+      "title": "Trip Id",
+      "type": "string"
+    },
+    "destination": {
+      "$ref": "#/$defs/Destination"
+    },
+    "travelers": {
+      "$ref": "#/$defs/Travelers"
+    },
+    "trip": {
+      "$ref": "#/$defs/Trip"
+    },
+    "accommodation": {
+      "$ref": "#/$defs/Accommodation"
+    },
+    "budget": {
+      "$ref": "#/$defs/Budget"
+    },
+    "interests": {
+      "$ref": "#/$defs/Interests"
+    },
+    "food": {
+      "$ref": "#/$defs/Food"
+    },
+    "travel_style": {
+      "$ref": "#/$defs/TravelStyle"
+    },
+    "notes": {
+      "default": "",
+      "title": "Notes",
+      "type": "string"
+    }
+  },
+  "required": [
+    "trip_id",
+    "destination",
+    "travelers",
+    "trip",
+    "accommodation",
+    "budget"
+  ],
+  "title": "TripPreferences",
+  "type": "object"
+}

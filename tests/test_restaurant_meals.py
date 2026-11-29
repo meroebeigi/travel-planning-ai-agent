@@ -1,6 +1,6 @@
 import unittest
 from modules.restaurants import RestaurantCandidate, RestaurantResult
-from modules.restaurants.meals import group_meals
+from modules.restaurants.main_restaurant import group_meals
 
 def venue(id, kind, services=None):
     return RestaurantCandidate(id=id, name=id, currency="DKK", explanation="Unknown price",
