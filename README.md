@@ -1,74 +1,59 @@
 # Wander · Travel Planning AI Agent
 
-A three-person course project. The Gradio planner uses one set of trip preferences to search for accommodation, restaurants, and activities. Pick restaurants by meal and choose activities to build a day-by-day itinerary.
+Wander is a ReDI School team project for the Agentic AI Systems course. Travelers enter one set of preferences, search their destination, and choose the restaurants and activities that go into their day-by-day itinerary.
 
-## Run
+## Plan a trip
 
-Python 3.11+ is required. From the project root:
+1. Enter the destination, dates, arrival and departure times, travelers, interests, and budget. The total trip budget covers the whole group. Breakfast, lunch, dinner, and snack ranges are **per person, per meal**.
+2. If accommodation is already reserved, enter the reservation details. Select **Save preferences**, then **Search restaurants, hotels, and activities**.
+3. Choose restaurants separately for each meal. To visit the same café for breakfast and lunch, select it in both sections. Select the activities you want to include and review **Your picks**.
+4. Choose how many activities to schedule between breakfast and lunch and between lunch and dinner. Select **Generate itinerary** to see the plan by date. Picks that do not fit appear under **Unscheduled picks**.
+
+The itinerary uses meal and activity time slots within the trip’s arrival and departure window. Travel distances and transit times between stops are outside the current planner’s scope.
+
+## How the team built it
+
+| Module | Owner | Approach |
+| --- | --- | --- |
+| Accommodation | Nariman Moustafa | Uses existing reservation details or searches OpenStreetMap through Overpass for places to stay. Confirm estimated rates and availability with the property. |
+| Restaurants | Meroe Asgharbeigi | Searches Google Places, groups venues by meal, and compares price estimates with the traveler’s per-person range. The traveler makes the final choice. |
+| Activities | Luiza Marnet | Uses DeepSeek to research activities based on the destination, dates, interests, and travel preferences. Selected activities feed the itinerary. |
+
+## Run locally
+
+Use Python 3.11 or later. From the project root in PowerShell, create the environment and install the app dependencies.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
+```
+
+Set the keys for the searches you want to run in your private `.env.local`. If your keys already live in another file, set `$env:TRAVEL_ENV_FILE` to its full path before starting the app.
+
+| Setting | Used for |
+| --- | --- |
+| `GOOGLE_PLACES_API_KEY` | Google Places restaurant discovery and optional place photos |
+| `DEEPSEEK_API_KEY` | Activity research |
+| `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_DEPLOYMENT` | Optional restaurant explanations. See the [restaurant guide](docs/RESTAURANTS.md) for direct OpenAI configuration. |
+| `OVERPASS_URL` | Optional accommodation endpoint override |
+
+```powershell
 .\.venv\Scripts\python.exe app.py
 ```
 
-Open http://localhost:7860. VS Code's **Run Travel Planner** configuration starts the same app.
+Open the [local Gradio planner](http://127.0.0.1:7860). VS Code’s **Run Travel Planner** configuration starts the same app. Keep API keys and real traveler details out of Git.
 
-Use `.env.example` as a template for `.env.local`, or set `TRAVEL_ENV_FILE` to an existing private environment file. Activity research uses `DEEPSEEK_API_KEY`. Restaurant discovery uses Google Places.
+To run only the preferences form, install `requirements-form.txt` and run `preferences_form.py` with the same Python interpreter. The [standalone form](http://127.0.0.1:7861) works without API keys.
 
-For the shared form alone, with no API keys:
+## Development
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-form.txt
-.\.venv\Scripts\python.exe preferences_form.py
-```
+`main` contains the integrated Gradio app. Submit feature changes through a pull request. The shared trip model is in `shared/models.py`, the form is in `ui/preferences.py`, and the day-by-day scheduler is in `agent/itinerary.py`.
 
-Open http://localhost:7861. Both entry points use the exact form in `ui/preferences.py`.
-
-## Where to work
-
-```text
-app.py                       Start full Gradio app
-preferences_form.py          Start shared form only
-ui/preferences.py            One form layout, conversion and save/edit handlers
-ui/restaurant_results.py     Meal cards, photos and session choices
-ui/theme.py                  Shared styling and localhost settings
-shared/models.py             Authoritative team schema
-shared/sample_preferences.json  Current schema 1.2 example
-modules/restaurants/main_restaurant.py  Restaurant pipeline
-modules/accommodation.py     Nariman's accommodation search
-modules/activities/           Luiza's DeepSeek activity research
-agent/itinerary.py           Day-by-day itinerary from selected places
-tests/                      Deterministic checks and isolated fixtures
-docs/                       Seven focused project guides
-```
-
-## Team workflow
-
-| Person | Branch | Owns |
-| --- | --- | --- |
-| Nariman | — | Accommodation |
-| Meroe | feature/restaurants | Restaurants |
-| Luiza | feature/activities | Activities |
-
-`main` is the shared integration branch. Work on your own branch and merge through a pull request with teammate review. Fetch before synchronizing; preserve local changes before merging. The old codex and integration branches were retired after their work was preserved or merged. Branches do not limit collaborators' repository access.
-
-## Documentation
-
-- [Shared preferences](docs/SHARED_PREFERENCES.md): form, fields, examples and per-meal budget semantics.
-- [Architecture](docs/architecture.md): code flow, file responsibilities and current limitations.
-- [Restaurants](docs/RESTAURANTS.md): live providers, Azure configuration, photos, choices and known limits.
-- [Team](docs/TEAM.md): ownership and collaboration workflow.
-- [Decisions](docs/decisions.md): agreed design decisions.
-- [Experiments](docs/EXPERIMENTS.md): historical provider failures and observed live results.
-- [Course alignment](docs/COURSE_ALIGNMENT.md): assessment expectations and presentation evidence.
-
-## Validate
+Run the test suite from the project root:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests
 ```
 
-Tests mock provider/model calls; they do not require keys or make live discovery requests. Synthetic venue data and the legacy schema 1.1 example exist only as test fixtures.
-
-Keep credentials in a private `.env` file. See the restaurant guide for `TRAVEL_ENV_FILE`; copy `.env.example` only as a template. Environment files, logs, virtual environments and backups are ignored. Never commit real traveler details or API responses.
+See the [architecture](docs/architecture.md), [shared preferences](docs/SHARED_PREFERENCES.md), and [restaurant guide](docs/RESTAURANTS.md) for implementation details. The [team guide](docs/TEAM.md), [design decisions](docs/decisions.md), [experiments](docs/EXPERIMENTS.md), and [course alignment](docs/COURSE_ALIGNMENT.md) document the project’s development.
