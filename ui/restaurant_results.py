@@ -166,7 +166,7 @@ def card_html(item, meal_name):
     if warnings:
         parts.append('<details><summary>What to confirm</summary><ul>' + ''.join('<li>' + e(w) + '</li>' for w in warnings) + '</ul></details>')
     if safe_source(venue.get("source_url")):
-        parts.append(f'<p><a href="{e(venue["source_url"])}" target="_blank" rel="noopener noreferrer">View on {"Google Maps" if venue.get("data_status") == "live_google_places" else "OpenStreetMap"} ↗</a></p>')
+        parts.append(f'<p><a href="{e(venue["source_url"])}" target="_blank" rel="noopener noreferrer">View on Google Maps ↗</a></p>')
     if venue.get("data_status") == "live_google_places":
         parts.append('<p class="credit">Google Maps' + ''.join(' · ' + e(a.get("provider")) for a in venue.get("attributions", [])) + '</p>')
     return ''.join(parts) + '</article>'

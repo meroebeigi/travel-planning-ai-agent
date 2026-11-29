@@ -14,7 +14,7 @@ python -m venv .venv
 
 Open http://localhost:7860. VS Code's **Run Travel Planner** configuration starts the same app.
 
-Use `.env.example` as a template for `.env.local`, or set `TRAVEL_ENV_FILE` to an existing private environment file. Activity research uses `DEEPSEEK_API_KEY`. Restaurant discovery supports Google Places and OpenStreetMap.
+Use `.env.example` as a template for `.env.local`, or set `TRAVEL_ENV_FILE` to an existing private environment file. Activity research uses `DEEPSEEK_API_KEY`. Restaurant discovery uses Google Places.
 
 For the shared form alone, with no API keys:
 
