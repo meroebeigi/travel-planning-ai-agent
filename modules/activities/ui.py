@@ -10,7 +10,7 @@ from typing import Any
 
 import gradio as gr
 
-from modules.activities.research import search_activities
+from modules.activities.integrated_research import search_activities
 from modules.activities.schemas import Preference
 
 

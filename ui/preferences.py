@@ -409,6 +409,8 @@ def build_activity_preferences(saved_preferences: dict[str, Any]):
         "budget_includes_travel": budget.get("includes_destination_travel", False),
 
         "accommodation_needed": accommodation.get("needed", False),
+        "accommodation_name": accommodation.get("name"),
+        "accommodation_address": accommodation.get("address"),
         "accommodation_booked": accommodation.get("already_booked", False),
         "checkin_date": accommodation.get("check_in_date"),
         "checkout_date": accommodation.get("check_out_date"),
@@ -448,7 +450,7 @@ def run_itinerary_generation(
     saved_preferences,
     destination_data,
     destination_id,
-    activity_state,
+    activity_state, restaurant_records=None, morning_count=1, afternoon_count=1, *meal_picks,
 ):
     """Generate and render the itinerary."""
 
@@ -465,6 +467,16 @@ def run_itinerary_generation(
 
     selected = state.get("selected_activities", [])
 
+    if selected and state.get("destination") != location["label"]:
+        yield "Discover activities for the current destination first.", "", state
+        return
+    if not selected and restaurant_records and restaurant_records.get("trip_id") == saved_preferences["trip_id"] and any(meal_picks):
+        from agent.meal_slot_fallback import build_itinerary
+        from html import escape
+        choices = {meal: {i: "Want to visit" for i in ids or []} for meal, ids in zip(MEALS, meal_picks)}
+        draft = build_itinerary(saved_preferences, restaurant_records, choices, [], "0", "0")
+        yield "Meal itinerary ready.", "<pre>" + escape(draft) + "</pre>", state
+        return
     if not selected:
         yield (
             "Please classify at least one activity before generating "
@@ -481,7 +493,17 @@ def run_itinerary_generation(
             for activity in selected
         ]
 
+        selected_meals = {}
+        if restaurant_records and restaurant_records.get("trip_id") == saved_preferences["trip_id"]:
+            for meal, ids in zip(MEALS, meal_picks):
+                venues = restaurant_records["meals"].get(meal, {}).get("options", [])
+                selected_meals["snack" if meal == "snacks" else meal] = [
+                    {"name": v["name"], "address": v.get("address") or "", "source_url": v.get("source_url") or "",
+                     **(v.get("coordinates") or {})}
+                    for option in venues for v in [option["restaurant"]] if v["id"] in (ids or [])
+                ]
         planning_input = ItineraryPlanningInput(
+            selected_meals=selected_meals, morning_count=morning_count, afternoon_count=afternoon_count,
             destination=location["label"],
             timezone=location["timezone"],
             preferences=preferences,
@@ -657,7 +679,7 @@ def render_form():
         saved = gr.State({})
         activity_state = gr.State(INITIAL_ACTIVITY_STATE.copy())
         gr.HTML('<div class="hero"><div class="kicker">WANDER / TEAM PREFERENCES</div><h1>One trip. One shared format.</h1><p>Your starting point for accommodation, food and activities.</p></div>')
-        gr.Markdown("Complete the four tabs and save. Copy the validated JSON for accommodation, restaurants and activities. This shared form makes no API calls.")
+        gr.Markdown("Save your trip, choose restaurants and activities, then generate your itinerary.")
 
         def text(key, label, value="", **kwargs):
             fields[key] = gr.Textbox(label=label, value=value, **kwargs)
@@ -681,13 +703,14 @@ def render_form():
             with gr.Tab("🌍 Your trip"):
                 gr.Markdown("### Where are we heading?")
 
-                destination_data = gr.State({})
+                default_city = {"city": "Aarhus", "country": "Denmark", "timezone": "Europe/Copenhagen", "label": "Aarhus, Denmark"}
+                destination_data = gr.State({"aarhus": default_city})
 
                 with gr.Row():
                     destination = gr.Dropdown(
                         label="Search destination",
-                        choices=[],
-                        value=None,
+                        choices=[(default_city["label"], "aarhus")],
+                        value="aarhus",
                         interactive=True,
                         filterable=True,
                         allow_custom_value=False,
@@ -695,19 +718,19 @@ def render_form():
                     )
 
                     fields["city"] = gr.Textbox(
-                        label="Destination city",
+                        label="Destination city", value=default_city["city"],
                         interactive=False,
                         scale=1,
                     )
 
                     fields["country"] = gr.Textbox(
-                        label="Destination country",
+                        label="Destination country", value=default_city["country"],
                         interactive=False,
                         scale=1,
                     )
 
                     fields["zone"] = gr.Textbox(
-                        label="IANA timezone",
+                        label="IANA timezone", value=default_city["timezone"],
                         interactive=False,
                         scale=1,
                     )
@@ -745,15 +768,10 @@ def render_form():
                     text("departure_date", "Departure date · YYYY-MM-DD", "2026-12-13")
                     text("departure_time", "Departure time · HH:MM", "18:00")
                     text("departure_location", "Departure location", "Central Station")
-                mode = dropdown("mode", "Arrival mode", ["train", "flight", "bus", "car", "other"], "train")
-                departure_mode = dropdown("departure_mode", "Departure mode", ["train", "flight", "bus", "car", "other"], "train")
+                mode = dropdown("mode", "Arrival mode", ["train", "bus", "car", "other"], "train")
+                departure_mode = dropdown("departure_mode", "Departure mode", ["train", "bus", "car", "other"], "train")
                                 
                 destination_cost = text("destination_cost", "Travel to/from destination total cost · optional")
-                with gr.Group(visible=False) as flight_group:
-                    dropdown("flight_booked", "Flights already booked?", ["Choose", "Yes", "No"], "Choose")
-                    text("flight_cost", "Booked flights total cost · optional")
-                    gr.Markdown("Flight search is outside this prototype; enter booked or intended arrival/departure details.")
-                mode.change(lambda m: (gr.update(visible=m == "flight"), gr.update(visible=m != "flight")), mode, [flight_group, destination_cost], queue=False)
             with gr.Tab("🏡 Stay & budget"):
                 needed = check("needed", "Accommodation needed", True)
                 with gr.Group() as stay_group:
@@ -785,7 +803,7 @@ def render_form():
                     text("total", "Maximum total trip budget", "6000")
                 check("includes_travel", "Total includes travel to/from destination")
                 with gr.Accordion("Optional whole-trip budget ceilings", open=True):
-                    for key, label in (("flights_limit", "Flights"), ("accommodation_limit", "Accommodation"), ("food_limit", "Food"), ("activities_limit", "Activities"), ("transportation_limit", "Local transport")):
+                    for key, label in (("accommodation_limit", "Accommodation"), ("food_limit", "Food"), ("activities_limit", "Activities"), ("transportation_limit", "Local transport")):
                         text(key, label + " whole-trip ceiling", "1600" if ((key == "food_limit") or (key=="activities_limit"))  else "")
             with gr.Tab("🍋 Food & flavors"):
                 with gr.Row():
@@ -825,8 +843,11 @@ def render_form():
                 )
 
             with gr.Tab("🍽️ Restaurants"):
-                restaurant_status, restaurant_results = build_restaurants_tab(saved)
+                restaurant_status, restaurant_results, restaurant_records, meal_picks = build_restaurants_tab(saved)
                 
+                with gr.Row():
+                    morning_count = gr.Radio([0, 1, 2, 3], value=1, label="Activities between breakfast and lunch")
+                    afternoon_count = gr.Radio([0, 1, 2, 3], value=1, label="Activities between lunch and dinner")
             (
                 activity_status,
                 generate_button,
@@ -870,7 +891,7 @@ def render_form():
                 saved,
                 destination_data,
                 destination,
-                activity_state,
+                activity_state, restaurant_records, morning_count, afternoon_count, *meal_picks,
             ],
             outputs=[
                 itinerary_status,
@@ -881,8 +902,7 @@ def render_form():
 
         save = gr.Button("Save preferences", variant="primary")
         status = gr.Textbox(label="Trip status", value="Enter your destination, then save.", interactive=False)
-        with gr.Accordion("Shared preferences JSON", open=False):
-            preferences_json = gr.JSON(label="The same validated object is available to all team modules")
+        preferences_json = None
         return PreferencesForm(
             fields,
             saved,
@@ -899,8 +919,6 @@ def render_form():
 def build_app():
     """Standalone team form; no discovery or model credentials needed."""
     with gr.Blocks(title="Wander · Shared travel preferences", analytics_enabled=False) as demo:
-        gr.HTML('<div class="hero"><div class="kicker">WANDER / TEAM PREFERENCES</div><h1>One trip. One shared format.</h1><p>Your starting point for accommodation, food and activities.</p></div>')
-        gr.Markdown("Complete the four tabs and save. Copy the validated JSON for all three modules. This form makes no API calls.")
         form = render_form()
         bind_form(form)
     demo.preference_defaults = form.defaults

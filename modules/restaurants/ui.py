@@ -5,7 +5,7 @@ from urllib.parse import quote, urlparse
 
 import gradio as gr
 
-from modules.restaurants.reasoning import recommend_with_reasoning
+from modules.restaurants.main_restaurant import recommend_with_reasoning
 
 
 WEEKDAYS = (
@@ -160,10 +160,10 @@ def _restaurant_card(restaurant, *, reason=None, meal_info=None):
         <div class="restaurant-meal-info">
             <strong>Meal suitability:</strong>
             {escape(str(meal_info.get("meal_suitability", "Unknown")))}
-            <p>{escape(str(meal_info.get("meal_reason", "")))}</p>
+
             <strong>Budget fit:</strong>
             {escape(str(meal_info.get("budget_fit", "Unknown")))}
-            <p>{escape(str(meal_info.get("budget_reason", "")))}</p>
+
         </div>
         """
 
@@ -241,47 +241,7 @@ def render_restaurant_results(data):
     restaurants_data = data.get("restaurants") or {}
     restaurants = restaurants_data.get("recommendations") or []
     meals = data.get("meals") or {}
-    ai = data.get("ai") or {}
-
-    by_id = {
-        restaurant.get("id"): restaurant
-        for restaurant in restaurants
-        if restaurant.get("id")
-    }
-
     sections = []
-
-    # AI selection
-    selections = ai.get("selections") or []
-
-    if selections:
-        cards = []
-
-        for selection in selections:
-            restaurant = by_id.get(selection.get("restaurant_id"))
-
-            if restaurant:
-                cards.append(
-                    _restaurant_card(
-                        restaurant,
-                        reason=selection.get("reason"),
-                    )
-                )
-
-        if cards:
-            sections.append(
-                '<section><h2>✨ AI picks</h2>'
-                '<p class="restaurant-section-description">'
-                'Selected from the filtered restaurant candidates.</p>'
-                + "".join(cards)
-                + "</section>"
-            )
-
-    elif ai.get("summary"):
-        sections.append(
-            '<section><h2>✨ AI selection</h2>'
-            f'<p>{escape(str(ai["summary"]))}</p></section>'
-        )
 
     # Meal categories
     meal_titles = {
@@ -363,12 +323,12 @@ def search_restaurants(saved, include_snacks):
     """Run restaurant discovery and render its recommendations."""
 
     if not saved:
-        return "Save your trip preferences before searching.", ""
+        return "Save your trip preferences before searching.", "", {}
 
     try:
         data = recommend_with_reasoning(
             saved,
-            include_snacks=include_snacks,
+            include_snacks=include_snacks, include_photos=False,
         )
 
         restaurants = data.get("restaurants") or {}
@@ -388,12 +348,12 @@ def search_restaurants(saved, include_snacks):
         if ai_status == "error":
             message += " AI selection is unavailable; meal suggestions are still shown."
 
-        return message, render_restaurant_results(data)
+        return message, render_restaurant_results(data), dict(trip_id=saved['trip_id'], meals=data.get('meals', {}))
 
     except Exception:
         return (
             "Restaurant search failed. Check the provider configuration and logs.",
-            "",
+            "", {},
         )
 
 
@@ -418,10 +378,23 @@ def build_restaurants_tab(saved):
     status = gr.Markdown()
     results = gr.HTML()
 
+    records = gr.State({})
+    meals = ("breakfast", "lunch", "dinner", "snacks")
+    picks = [gr.Dropdown(label=f"{meal.title()} picks", choices=[], multiselect=True, interactive=True) for meal in meals]
+
+    def refresh(records):
+        return [
+            gr.Dropdown(choices=[(v["restaurant"]["name"], v["restaurant"]["id"])
+                                 for v in records.get("meals", {}).get(meal, {}).get("options", [])], value=[])
+            for meal in meals
+        ]
+
+    records.change(refresh, records, picks)
+    saved.change(lambda: {}, outputs=records)
     search_button.click(
         fn=search_restaurants,
         inputs=[saved, include_snacks],
-        outputs=[status, results],
+        outputs=[status, results, records],
     )
 
-    return status, results
+    return status, results, records, picks

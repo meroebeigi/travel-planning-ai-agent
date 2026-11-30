@@ -835,6 +835,7 @@ check for every ACTIVITY item.
 7. MEALS AND RESTAURANTS
 ==================================================
 
+Use morning_count and afternoon_count as the requested activity counts between breakfast and lunch and between lunch and dinner. Allow fewer where timing or availability requires.
 Schedule meals according to the user's meals_per_day preference.
 
 Use sensible local meal times.
@@ -859,13 +860,13 @@ For each meal:
 Do not invent restaurant names, addresses, ratings, prices,
 opening hours or URLs.
 
-Always leave MealDetails.restaurant as null.
+Use selected_meals as meal anchors. Schedule each selected venue once for its chosen meal type when feasible. Copy supplied names and addresses exactly. Leave the restaurant null for other meals.
 
 Food-related activities such as street food experiences
 or food markets should be scheduled at an appropriate
 eating time when possible.
 
-Actual restaurant research will be performed in a separate stage.
+Only use restaurants supplied in selected_meals.
 
 Respect dietary restrictions and allergies when planning
 the meal requirements.
@@ -1248,7 +1249,6 @@ def _validate_itinerary_outline(
 
         else:
             traveler_count = preferences.adults + preferences.children
-            print("traveler_count : ", traveler_count )
             activities_by_id = {
                 activity.id: activity
                 for activity in planning_input.activities
@@ -1965,6 +1965,21 @@ def _validate_generated_itinerary(
             + ", ".join(missing_names)
         )
 
+    remaining = {meal: list(venues) for meal, venues in planning_input.selected_meals.items()}
+    for day in itinerary.days:
+        for item in day.items:
+            meal = item.meal_details
+            if not meal or not meal.restaurant:
+                continue
+            options = remaining.get(meal.meal_type, [])
+            match = next((v for v in options if v.name == meal.restaurant.name and v.address == meal.restaurant.address), None)
+            meal.restaurant = match
+            if match:
+                options.remove(match)
+    for meal_type, venues in remaining.items():
+        for venue in venues:
+            itinerary.warnings.append(f"Unscheduled {meal_type} pick: {venue.name}")
+
     # Explicitly identify information that still needs research.
     has_unresearched_meals = any(
         item.item_type == ItineraryItemType.MEAL
@@ -2549,8 +2564,6 @@ def generate_itinerary(
     )
 
 
-    print("planning_input")
-    print(planning_input.preferences)
 
     try:
 

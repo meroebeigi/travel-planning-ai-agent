@@ -248,6 +248,8 @@ class TripPreferences(BaseModel):
 
     # Accommodation
     accommodation_needed: bool = False
+    accommodation_name: str | None = None
+    accommodation_address: str | None = None
     accommodation_booked: bool = False
     checkin_date: date | None = None
     checkout_date: date | None = None
@@ -785,6 +787,9 @@ class ItineraryPlanningInput(BaseModel):
     # Activities rated by the user.
     # Each activity must have a preference value.
     activities: list[Activity] = Field(min_length=1)
+    morning_count: int = Field(default=1, ge=0, le=3)
+    afternoon_count: int = Field(default=1, ge=0, le=3)
+    selected_meals: dict[str, list[RestaurantOption]] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def validate_planning_input(self) -> ItineraryPlanningInput:
