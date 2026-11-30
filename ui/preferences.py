@@ -813,7 +813,7 @@ def render_form():
                     booked.change(lambda b: (gr.update(visible=b), gr.update(visible=not b)), booked, [booked_group, hotel_search], queue=False)
                 stay_skipped = gr.Markdown("Select **Accommodation needed** to search for hotels or enter a reservation.", visible=False)
                 needed.change(lambda n: (gr.update(visible=n), gr.update(visible=not n)), needed, [stay_group, stay_skipped], queue=False)
-            with gr.Tab("🍋 Food & flavors"):
+            with gr.Tab("🍽️ Food & restaurants"):
                 with gr.Row():
                     text("cuisines", "Preferred cuisines, comma-separated")
                     text("diet", "Required diets, comma-separated", "vegetarian")
@@ -832,6 +832,11 @@ def render_form():
                 with gr.Accordion("Additional meal preferences", open=False):
                     text("meal_budget", "Legacy whole-party meal target · optional")
                     number("meals", "Meals per day", 3, 1, 5)
+                restaurant_status, restaurant_results, restaurant_records, meal_picks = build_restaurants_tab(saved)
+
+                with gr.Row():
+                    morning_count = gr.Radio([0, 1, 2, 3], value=1, label="Activities between breakfast and lunch")
+                    afternoon_count = gr.Radio([0, 1, 2, 3], value=1, label="Activities between lunch and dinner")
             with gr.Tab("✨ Interests & travel style"):
                 dropdown("interests", "Interests", ["museums", "history", "architecture", "nature", "shopping", "nightlife", "adventure", "local_experiences", "other"], ["history", "architecture"], True)
                 text("other", "Other interests")
@@ -850,12 +855,6 @@ def render_form():
                     variant="primary",
                 )
 
-            with gr.Tab("🍽️ Restaurants"):
-                restaurant_status, restaurant_results, restaurant_records, meal_picks = build_restaurants_tab(saved)
-                
-                with gr.Row():
-                    morning_count = gr.Radio([0, 1, 2, 3], value=1, label="Activities between breakfast and lunch")
-                    afternoon_count = gr.Radio([0, 1, 2, 3], value=1, label="Activities between lunch and dinner")
             (
                 activity_status,
                 generate_button,
@@ -894,7 +893,9 @@ def render_form():
         outputs=[activity_status, activity_state],
         )
         def generate_with_hotel(hotel, *inputs):
-            yield from run_itinerary_generation(*inputs, selected_hotel=hotel)
+            base_inputs, meal_choices = inputs[:-4], inputs[-4:]
+            picks = [[key for key, rating in group.items() if rating != "Not this time"] for group in meal_choices]
+            yield from run_itinerary_generation(*base_inputs, *picks, selected_hotel=hotel)
 
         generate_button.click(
             fn=generate_with_hotel,

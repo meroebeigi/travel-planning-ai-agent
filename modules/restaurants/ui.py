@@ -376,25 +376,44 @@ def build_restaurants_tab(saved):
     )
 
     status = gr.Markdown()
-    results = gr.HTML()
-
     records = gr.State({})
     meals = ("breakfast", "lunch", "dinner", "snacks")
-    picks = [gr.Dropdown(label="Coffee & snack picks" if meal == "snacks" else f"{meal.title()} picks", choices=[], multiselect=True, interactive=True) for meal in meals]
+    picks = [gr.State({}) for _ in meals]
 
-    def refresh(records):
-        return [
-            gr.Dropdown(choices=[(v["restaurant"]["name"], v["restaurant"]["id"])
-                                 for v in records.get("meals", {}).get(meal, {}).get("options", [])], value=[])
-            for meal in meals
-        ]
+    def render_group(meal, selection):
+        @gr.render(inputs=records)
+        def cards(data):
+            if not data:
+                return
+            group = data.get("meals", {}).get(meal, {})
+            for option in group.get("options", []):
+                venue = option["restaurant"]
+                key = (data["search_id"], meal, venue["id"])
+                with gr.Group(key=key):
+                    gr.HTML(_restaurant_card(venue, meal_info=option))
+                    rating = gr.Radio(
+                        ["Absolutely!", "Sounds good", "Maybe", "Not this time"],
+                        label=f'{venue["name"]} · {meal} preference',
+                        interactive=True, key=(*key, "rating"),
+                    )
+                    def choose(current, value, venue_id=venue["id"]):
+                        return {**current, venue_id: value}
+                    rating.input(choose, [selection, rating], selection)
+            if not group.get("options"):
+                gr.Markdown(group.get("message") or "No suggestions for this meal.")
 
-    records.change(refresh, records, picks)
-    saved.change(lambda: {}, outputs=records)
-    search_button.click(
-        fn=search_restaurants,
-        inputs=[saved, include_snacks],
-        outputs=[status, results, records],
-    )
+    with gr.Tabs():
+        for meal, selection in zip(meals, picks):
+            with gr.Tab("Coffee & snacks" if meal == "snacks" else meal.title()):
+                render_group(meal, selection)
 
-    return status, results, records, picks
+    def search(trip, snacks):
+        from uuid import uuid4
+        message, _, data = search_restaurants(trip, snacks)
+        if data:
+            data["search_id"] = uuid4().hex
+        return message, data, *({} for _ in meals)
+
+    saved.change(lambda: ({}, {}, {}, {}, {}), outputs=[records, *picks])
+    search_button.click(search, [saved, include_snacks], [status, records, *picks])
+    return status, status, records, picks
