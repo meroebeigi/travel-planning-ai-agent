@@ -208,7 +208,7 @@ def build_preferences(values):
                  "destination_travel_total_cost": money("destination_cost")},
         "accommodation": accommodation,
         "budget": {"currency": v["currency"], "total": money("total"), "includes_destination_travel": v["includes_travel"],
-                   **{k: money(k) for k in ("accommodation_limit", "food_limit", "activities_limit", "transportation_limit")},
+                   **{k: money(k) for k in ("accommodation_limit", "food_limit", "activities_limit", "transportation_limit")}},
                    
         "food": {"cuisines": entries(v["cuisines"]), "dietary_restrictions": entries(v["diet"]),
                  "allergies": entries(v["allergies"]), "preferred_meal_budget": money("meal_budget"),

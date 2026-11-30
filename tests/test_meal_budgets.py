@@ -2,12 +2,12 @@ from decimal import Decimal
 import unittest
 from pydantic import ValidationError
 from shared.models import TripPreferences, MealBudget, VenuePriceRange
-from modules.restaurants.main_restaurant import normalize_price_range, FIELDS
-from modules.restaurants.main_restaurant import group_meals
+from modules.restaurants.google_places import normalize_price_range, FIELDS
+from modules.restaurants.meals import group_meals
 from modules.restaurants import RestaurantResult
 from tests.test_restaurant_meals import venue
 from tests.test_integration import data
-from ui.preferences import build_app, save_preferences
+import tests.test_form as form
 
 class MealBudgetTests(unittest.TestCase):
     def preferences(self, strict=False):
@@ -50,14 +50,18 @@ class MealBudgetTests(unittest.TestCase):
         result=RestaurantResult(agent="restaurants",status="partial",recommendations=[self.candidate()])
         self.assertFalse(group_meals(result,preferences=p)["lunch"]["options"])
     def test_form_saves_per_person_ranges_and_rejects_half_range(self):
-        values = build_app().preference_defaults
-        values.update(lunch_min="100", lunch_max="200", lunch_strict=True)
-        saved, _, status = save_preferences(values)
-        self.assertTrue(saved, status)
-        self.assertEqual(saved["schema_version"], "1.2")
-        self.assertEqual(saved["food"]["meal_budgets"]["lunch"]["maximum"], "200")
+        app=form.FormTests().filled()
+        app.text_input(key="lunch_min").set_value("100")
+        app.text_input(key="lunch_max").set_value("200")
+        app.checkbox(key="lunch_strict").check()
+        app.button[0].click().run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.error)
+        saved=app.session_state["preferences"]
+        self.assertEqual(saved["schema_version"],"1.2")
+        self.assertEqual(saved["food"]["meal_budgets"]["lunch"]["maximum"],"200")
         self.assertTrue(saved["food"]["meal_budgets"]["lunch"]["strict_maximum"])
-        values["lunch_max"] = ""
-        saved, _, status = save_preferences(values)
-        self.assertFalse(saved)
-        self.assertIn("Please check", status)
+        app.text_input(key="lunch_max").set_value("").run()
+        app.button[0].click().run()
+        self.assertTrue(app.error)
+

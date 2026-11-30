@@ -2746,12 +2746,12 @@ def generate_itinerary(
                 )
 
                 if minimum is not None:
-                    minimum_total += minimum or maximum
+                    minimum_total += minimum or maximum or 0
                 else:
                     costs_incomplete = True
 
                 if maximum is not None:
-                    maximum_total += maximum or minimum
+                    maximum_total += maximum or minimum or 0
                 else:
                     costs_incomplete = True
 

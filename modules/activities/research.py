@@ -1,10 +1,49 @@
-"""Luiza's sourced activity research using DeepSeek's native web search."""
+
+"""Search the web and extract source-grounded tourist activities."""
+
+from __future__ import annotations
+
+import hashlib
 import json
+import logging
 import os
+import re
+import tempfile
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
 
-from openai import OpenAI
+import requests
+from dotenv import load_dotenv
+#from openai import AzureOpenAI
+#from tavily import TavilyClient
 
-from .schemas import Activity, ActivityExtraction
+from langchain_openai import ChatOpenAI
+#from langchain.chat_models import init_chat_model
+from langchain_azure_ai.tools.builtin import WebSearchTool
+from azure.identity import DefaultAzureCredential, get_bearer_token_provider
+from langchain_core.messages import SystemMessage, HumanMessage
+
+from .schemas import Activity, ActivityData, ActivityEnrichmentResult, ActivityExtraction
+
+
+
+logger = logging.getLogger(__name__)
+
+load_dotenv()
+
+
+credential = DefaultAzureCredential()
+
+
+MAX_IMAGE_SIZE = 8 * 1024 * 1024  # 8 MB
+
+IMAGE_EXTENSIONS = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+}
 
 
 class ResearchConfigurationError(RuntimeError):
@@ -700,14 +739,3 @@ def search_activities(
 
 
 
-    if not source_urls:
-        return []
-    content = response.output_text.strip()
-    if content.startswith("```") and content.endswith("```"):
-        content = content.partition("\n")[2].removesuffix("```").strip()
-    extracted = ActivityExtraction.model_validate_json(content)
-    return [
-        Activity.model_validate(item.model_dump())
-        for item in extracted.activities
-        if item.source_url in source_urls
-    ][:max_results]

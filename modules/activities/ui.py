@@ -23,7 +23,6 @@ INITIAL_ACTIVITY_STATE = {
     "activities": [],
     "preferences": {},
     "selected_activities": [],
-    "unscheduled_activities": {},
 }
 
 PREFERENCE_CHOICES = [item.value for item in Preference]
@@ -47,9 +46,7 @@ def discover_activities(
     state["activities"] = []
     state["preferences"] = {}
     state["selected_activities"] = []
-    state["unscheduled_activities"] = {}
-    state.pop("itinerary", None)
-    
+
     yield "Searching for activities...", state
 
     try:
@@ -65,6 +62,7 @@ def discover_activities(
             for activity in activities
         ]
 
+       
 
         logger.info(
             "Discovered %d activities in %s",

@@ -3,17 +3,20 @@
 import gradio as gr
 
 #from modules.restaurants.reasoning import recommend_with_reasoning
+from modules.restaurants.reasoning import recommend_with_reasoning
 from ui.preferences import bind_form, render_form
 from ui.theme import launch_options
 
 """Run the Gradio travel planner: python app.py."""
-from ui.restaurant_results import build_app
+#from ui.restaurant_results import build_app
 from ui.theme import launch_options
 
-'''def search_restaurants(saved, include_snacks):
+def search_restaurants(saved, include_snacks):
     if not saved:
         return {"message": "Save your trip preferences before searching."}
-    return recommend_with_reasoning(saved, include_snacks=include_snacks)'''
+    recommendatios=recommend_with_reasoning(saved, include_snacks=include_snacks)
+    print(recommendatios)
+    return recommendatios
 
 
 def build_app():
@@ -27,7 +30,7 @@ def build_app():
         results = gr.JSON(label="Restaurant and meal recommendations")
         bind_form(form, reset_outputs=(results,))
         snacks.input(dict, outputs=results)
-        #search.click(search_restaurants, [form.saved, snacks], results)
+        search.click(search_restaurants, [form.saved, snacks], results)
     return app
 
 

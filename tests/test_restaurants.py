@@ -9,11 +9,11 @@ def search_restaurants(_):
     return json.loads((Path(__file__).parent / 'fixtures/restaurants.json').read_text())
 
 def data():
-    return json.loads((Path(__file__).parent / "fixtures/preferences_v1_1.json").read_text())
+    return json.loads((Path(__file__).resolve().parents[1]/"shared/sample_input.json").read_text())
 
 class RestaurantTests(unittest.TestCase):
     def setUp(self):
-        mock = patch('modules.restaurants.main_restaurant.search_restaurants', side_effect=search_restaurants)
+        mock = patch('modules.restaurants.recommendations.search_restaurants', side_effect=search_restaurants)
         mock.start()
         self.addCleanup(mock.stop)
     def test_vegetarian_and_party_budget(self):

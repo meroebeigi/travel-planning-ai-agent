@@ -1,11 +1,11 @@
 import unittest
 from modules.restaurants import RestaurantCandidate, RestaurantResult
-from modules.restaurants.main_restaurant import group_meals
+from modules.restaurants.meals import group_meals
 
 def venue(id, kind, services=None):
     return RestaurantCandidate(id=id, name=id, currency="DKK", explanation="Unknown price",
         cuisine=[], dietary_options=[], dietary_status="unverified", allergy_status="none_reported",
-        data_status="live_google_places", reason="Unknown price", score=1,
+        data_status="live_openstreetmap", reason="Unknown price", score=1,
         venue_type=kind, meal_services=services or {})
 
 class MealTests(unittest.TestCase):
