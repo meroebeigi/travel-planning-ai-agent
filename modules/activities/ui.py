@@ -232,5 +232,7 @@ def build_activities_tab(activity_state):
     with gr.Tab("🗺️Itinerary"):
         itinerary_status = gr.Markdown()
         itinerary_html = gr.HTML()
+        pdf = gr.File(label='Download itinerary (PDF)', interactive=False, visible=False)
+        word = gr.File(label='Download itinerary (DOCX)', interactive=False, visible=False)
 
-    return status, generate_button, itinerary_status, itinerary_html
+    return status, generate_button, itinerary_status, itinerary_html, pdf, word

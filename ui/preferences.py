@@ -29,12 +29,15 @@ from modules.activities.schemas import (
     ItineraryPlanningInput,
     TripPreferences as ActivityTripPreferences,
 )
+from html import escape
+from ui.itinerary_export import export_itinerary_pdf, export_itinerary_docx, export_meal_plan
+from modules.activities.trip_cost import trip_cost_summary
 from modules.activities.itinerary import generate_itinerary
 from modules.activities.itinerary_renderer import render_itinerary_html
 
 from modules.restaurants.ui import build_restaurants_tab
 
-from modules.accommodation.ui import build_accommodation_tab, hotel_summary
+from modules.accommodation.ui import build_accommodation_tab, stay_details
 
 logger = logging.getLogger(__name__)
 
@@ -455,6 +458,7 @@ def run_itinerary_generation(
     """Generate and render the itinerary."""
 
     state = copy.deepcopy(activity_state or INITIAL_ACTIVITY_STATE)
+    state.pop("downloads", None)
     location = (destination_data or {}).get(str(destination_id))
 
     if not location:
@@ -469,7 +473,8 @@ def run_itinerary_generation(
     if hotel:
         saved_preferences = copy.deepcopy(saved_preferences)
         saved_preferences["accommodation"].update(name=hotel["name"], address=hotel.get("address"))
-    stay_html = hotel_summary(hotel)
+    stay = stay_details(saved_preferences, hotel)
+    stay_html = "".join(f"<p>{escape(line)}</p>" for line in stay)
     selected = state.get("selected_activities", [])
 
     if selected and state.get("destination") != location["label"]:
@@ -477,9 +482,9 @@ def run_itinerary_generation(
         return
     if not selected and restaurant_records and restaurant_records.get("trip_id") == saved_preferences["trip_id"] and any(meal_picks):
         from agent.meal_slot_fallback import build_itinerary
-        from html import escape
         choices = {meal: {i: "Want to visit" for i in ids or []} for meal, ids in zip(MEALS, meal_picks)}
         draft = build_itinerary(saved_preferences, restaurant_records, choices, [], "0", "0")
+        state["downloads"] = export_meal_plan([*stay, *draft.splitlines()])
         yield "Meal itinerary ready.", stay_html + "<pre>" + escape(draft) + "</pre>", state
         return
     if not selected:
@@ -543,6 +548,9 @@ def run_itinerary_generation(
 
         
 
+        summary = [*stay, *trip_cost_summary(itinerary, saved_preferences, hotel)]
+        state["downloads"] = (export_itinerary_pdf(itinerary, unscheduled_activities, summary),
+                              export_itinerary_docx(itinerary, unscheduled_activities, summary))
         yield (
             "Itinerary generated successfully!",
             stay_html + render_itinerary_html(itinerary, unscheduled_activities, saved_preferences, selected_hotel=hotel),
@@ -859,7 +867,7 @@ def render_form():
                 activity_status,
                 generate_button,
                 itinerary_status,
-                itinerary_html,
+                itinerary_html, pdf, word,
             ) = build_activities_tab(activity_state)
 
         discover_button.click(
@@ -895,7 +903,9 @@ def render_form():
         def generate_with_hotel(hotel, *inputs):
             base_inputs, meal_choices = inputs[:-4], inputs[-4:]
             picks = [[key for key, rating in group.items() if rating != "Not this time"] for group in meal_choices]
-            yield from run_itinerary_generation(*base_inputs, *picks, selected_hotel=hotel)
+            for message, markup, state in run_itinerary_generation(*base_inputs, *picks, selected_hotel=hotel):
+                files = state.get("downloads", (None, None))
+                yield message, markup, state, *(gr.update(value=f, visible=bool(f)) for f in files)
 
         generate_button.click(
             fn=generate_with_hotel,
@@ -909,7 +919,7 @@ def render_form():
             outputs=[
                 itinerary_status,
                 itinerary_html,
-                activity_state,
+                activity_state, pdf, word,
             ],
         )
 

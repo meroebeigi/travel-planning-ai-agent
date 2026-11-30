@@ -196,10 +196,23 @@ def build_accommodation_tab(saved):
     return status, results, selected
 
 
-def hotel_summary(hotel):
-    if not hotel:
-        return ""
-    cost = _money(hotel.get("estimated_party_cost"), hotel["currency"])
-    return (f'<section class="accommodation-card"><h2>Your selected hotel</h2>'
-            f'<h3>{html.escape(hotel["name"])}</h3><p>{html.escape(hotel.get("address") or "Address unavailable")}</p>'
-            f'<p>Estimated whole stay: {cost}. Confirm availability with the property.</p></section>')
+def stay_details(saved, hotel):
+    stay = saved.get("accommodation", {})
+    if not stay.get("needed"):
+        return []
+    booked = stay.get("already_booked")
+    if not booked and not hotel:
+        return ["Stay undecided"]
+    place = stay if booked else hotel
+    cost = stay.get("booked_total_cost") if booked else hotel.get("estimated_party_cost")
+    currency = saved["budget"]["currency"] if booked else hotel.get("currency")
+    lines = ["Your booked stay" if booked else "Your selected stay", place.get("name") or "Property name unavailable"]
+    if place.get("address"):
+        lines.append(place["address"])
+    if stay.get("check_in_date") and stay.get("check_out_date"):
+        lines.append(f"{stay['check_in_date']} – {stay['check_out_date']}")
+    label = "Booked whole-stay cost" if booked else "Estimated whole-stay cost"
+    lines.append(f"{label}: {_money(cost, currency) if cost is not None else 'unknown'}")
+    if not booked:
+        lines.append("Confirm the price and availability with the property.")
+    return lines

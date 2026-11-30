@@ -611,6 +611,18 @@
           "title": "Arrival Mode",
           "type": "string"
         },
+        "departure_mode": {
+          "default": "train",
+          "enum": [
+            "flight",
+            "train",
+            "bus",
+            "car",
+            "other"
+          ],
+          "title": "Departure Mode",
+          "type": "string"
+        },
         "destination_travel_total_cost": {
           "anyOf": [
             {

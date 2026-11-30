@@ -3,7 +3,7 @@ from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 from html import escape
 
 
-def trip_cost_card(itinerary, saved=None, selected_hotel=None):
+def trip_cost_summary(itinerary, saved=None, selected_hotel=None):
     saved = saved or {}
     budget = saved.get("budget", {})
     currency = budget.get("currency") or itinerary.currency
@@ -88,5 +88,10 @@ def trip_cost_card(itinerary, saved=None, selected_hotel=None):
         total = f"{currency or ''} {lower:,}–{upper:,}" if lower != upper else f"{currency or ''} {upper:,}"
         notes.insert(0, ("Partial estimate for priced items. " if missing or tickets else "") +
                      "Includes ±10% on estimates. Entered booking costs are counted at face value.")
-    details = "".join(f'<p class="cost-note">{escape(note)}</p>' for note in dict.fromkeys(notes))
-    return f'<div class="activities-cost"><strong>Estimated total trip cost · whole group</strong><p>{escape(total)}</p>{details}</div>'
+    return ["Estimated total trip cost · whole group", total, *dict.fromkeys(notes)]
+
+
+def trip_cost_card(itinerary, saved=None, selected_hotel=None):
+    title, total, *notes = trip_cost_summary(itinerary, saved, selected_hotel)
+    details = "".join(f'<p class="cost-note">{escape(note)}</p>' for note in notes)
+    return f'<div class="activities-cost"><strong>{title}</strong><p>{escape(total)}</p>{details}</div>'
