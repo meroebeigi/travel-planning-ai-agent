@@ -203,7 +203,7 @@ def _render_activity_card(
 def build_activities_tab(activity_state):
     """Build the activities and itinerary tabs."""
 
-    with gr.Tab("Activities"):
+    with gr.Tab("🏛️Activities"):
         status = gr.Markdown()
 
         @gr.render(inputs=[activity_state])
@@ -229,7 +229,7 @@ def build_activities_tab(activity_state):
             variant="primary",
         )
 
-    with gr.Tab("Itinerary"):
+    with gr.Tab("🗺️Itinerary"):
         itinerary_status = gr.Markdown()
         itinerary_html = gr.HTML()
 
