@@ -128,13 +128,13 @@ def search_accommodations(saved_preferences):
     """Search accommodation using the saved shared trip preferences."""
 
     if not saved_preferences:
-        return "Save your trip preferences before searching.", ""
+        return "Save your trip preferences before searching.", "", {}
 
     try:
         preferences = TripPreferences.model_validate(saved_preferences)
 
         if not preferences.accommodation.needed:
-            return "Accommodation is not required for this trip.", ""
+            return "Accommodation is not required for this trip.", "", {}
 
         result = recommend(preferences)
 
@@ -147,31 +147,59 @@ def search_accommodations(saved_preferences):
         if result.status == "partial":
             status = "Search completed with limitations."
 
-        return status, render_accommodations(result, preferences)
+        return status, render_accommodations(result, preferences), {
+            "trip_id": preferences.trip_id,
+            "hotels": {c.id: c.model_dump(mode="json") for c in result.recommendations},
+        }
 
     except Exception as error:
         logger.exception("Accommodation search failed")
         return (
             f"Accommodation search failed ({type(error).__name__}).",
-            "",
+            "", {},
         )
 
 
 def build_accommodation_tab(saved):
     """Build the accommodation search controls."""
 
-    status = gr.Markdown()
-    results = gr.HTML()
-
     button = gr.Button(
         "Search accommodations",
         variant="primary",
     )
 
-    button.click(
-        fn=search_accommodations,
-        inputs=[saved],
-        outputs=[status, results],
-    )
+    status = gr.Markdown()
+    results = gr.HTML()
 
-    return status, results
+    records = gr.State({})
+    selected = gr.State({})
+    options = gr.Radio(label="Hotel for your itinerary", choices=[], visible=False)
+    choose = gr.Button("Choose hotel", visible=False, variant="primary")
+    confirmation = gr.Textbox(label="Selected hotel", interactive=False, visible=False)
+
+    def update_choices(data, trip):
+        valid = data and trip and data.get("trip_id") == trip.get("trip_id")
+        hotels = data.get("hotels", {}) if valid else {}
+        return (gr.update(choices=[(hotel["name"], key) for key, hotel in hotels.items()],
+                          value=None, visible=bool(hotels)),
+                gr.update(visible=bool(hotels)), {}, gr.update(value="", visible=False))
+
+    def select_hotel(key, data, trip):
+        hotel = data.get("hotels", {}).get(key) if data and trip and data.get("trip_id") == trip.get("trip_id") else None
+        if not hotel:
+            return {}, gr.update(value="Select a property from the search results first.", visible=True)
+        return {"trip_id": trip["trip_id"], "hotel": hotel}, gr.update(value=hotel["name"], visible=True)
+
+    button.click(search_accommodations, saved, [status, results, records])
+    gr.on([records.change, saved.change], update_choices, [records, saved], [options, choose, selected, confirmation])
+    choose.click(select_hotel, [options, records, saved], [selected, confirmation])
+    return status, results, selected
+
+
+def hotel_summary(hotel):
+    if not hotel:
+        return ""
+    cost = _money(hotel.get("estimated_party_cost"), hotel["currency"])
+    return (f'<section class="accommodation-card"><h2>Your selected hotel</h2>'
+            f'<h3>{html.escape(hotel["name"])}</h3><p>{html.escape(hotel.get("address") or "Address unavailable")}</p>'
+            f'<p>Estimated whole stay: {cost}. Confirm availability with the property.</p></section>')

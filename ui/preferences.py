@@ -34,7 +34,7 @@ from modules.activities.itinerary_renderer import render_itinerary_html
 
 from modules.restaurants.ui import build_restaurants_tab
 
-from modules.accommodation.ui import build_accommodation_tab
+from modules.accommodation.ui import build_accommodation_tab, hotel_summary
 
 logger = logging.getLogger(__name__)
 
@@ -450,7 +450,7 @@ def run_itinerary_generation(
     saved_preferences,
     destination_data,
     destination_id,
-    activity_state, restaurant_records=None, morning_count=1, afternoon_count=1, *meal_picks,
+    activity_state, restaurant_records=None, morning_count=1, afternoon_count=1, *meal_picks, selected_hotel=None,
 ):
     """Generate and render the itinerary."""
 
@@ -465,6 +465,11 @@ def run_itinerary_generation(
         yield "Please save your trip preferences first.", "", state
         return
 
+    hotel = (selected_hotel or {}).get("hotel") if (selected_hotel or {}).get("trip_id") == saved_preferences["trip_id"] else None
+    if hotel:
+        saved_preferences = copy.deepcopy(saved_preferences)
+        saved_preferences["accommodation"].update(name=hotel["name"], address=hotel.get("address"))
+    stay_html = hotel_summary(hotel)
     selected = state.get("selected_activities", [])
 
     if selected and state.get("destination") != location["label"]:
@@ -475,7 +480,7 @@ def run_itinerary_generation(
         from html import escape
         choices = {meal: {i: "Want to visit" for i in ids or []} for meal, ids in zip(MEALS, meal_picks)}
         draft = build_itinerary(saved_preferences, restaurant_records, choices, [], "0", "0")
-        yield "Meal itinerary ready.", "<pre>" + escape(draft) + "</pre>", state
+        yield "Meal itinerary ready.", stay_html + "<pre>" + escape(draft) + "</pre>", state
         return
     if not selected:
         yield (
@@ -540,7 +545,7 @@ def run_itinerary_generation(
 
         yield (
             "Itinerary generated successfully!",
-            render_itinerary_html(itinerary, unscheduled_activities, saved_preferences),
+            stay_html + render_itinerary_html(itinerary, unscheduled_activities, saved_preferences, selected_hotel=hotel),
             state,
         )
     except (ValidationError, ValueError, TypeError) as error:
@@ -773,6 +778,15 @@ def render_form():
                                 
                 destination_cost = text("destination_cost", "Travel to/from destination total cost · optional")
             with gr.Tab("🏡 Stay & budget"):
+                gr.Markdown("### Trip budget\nSet one budget for all travelers across the entire trip.")
+                with gr.Row():
+                    dropdown("currency", "Currency", ["DKK", "EUR", "USD", "GBP", "SEK", "NOK"], "DKK")
+                    text("total", "Maximum total trip budget", "6000")
+                check("includes_travel", "Total includes travel to/from destination")
+                with gr.Accordion("Optional whole-trip budget ceilings", open=False):
+                    for key, label in (("accommodation_limit", "Accommodation"), ("food_limit", "Food"), ("activities_limit", "Activities"), ("transportation_limit", "Local transport")):
+                        text(key, label + " whole-trip ceiling", "")
+                gr.Markdown("### Your stay")
                 needed = check("needed", "Accommodation needed", True)
                 with gr.Group() as stay_group:
                     booked = check("hotel_booked", "Accommodation already booked")
@@ -780,6 +794,7 @@ def render_form():
                         text("checkin", "Check-in date · YYYY-MM-DD", "2026-12-10")
                         text("checkout", "Check-out date · YYYY-MM-DD", "2026-12-13")
                     with gr.Group(visible=False) as booked_group:
+                        gr.Markdown("#### Your reservation\nTo search for hotels instead, clear **Accommodation already booked**.")
                         text("hotel_name", "Hotel name")
                         text("hotel_address", "Hotel address")
                         text("stay_cost", "Booked accommodation whole-stay cost · optional")
@@ -787,24 +802,17 @@ def render_form():
                             text("checkin_time", "Check-in time · HH:MM · optional")
                             text("checkout_time", "Check-out time · HH:MM · optional")
                     with gr.Group() as hotel_search:
+                        gr.Markdown("#### Find accommodation")
                         dropdown("hotel_types", "Accommodation types", ["hotel", "hostel", "apartment", "guesthouse", "other"], ["hotel"], True)
                         text("area", "Preferred area · optional")
                         with gr.Row():
                             text("nightly", "Maximum price per night for all rooms", "800")
                             number("rooms", "Rooms", 1, 1)
-                            accommodation_status, accommodation_results = (
-                                build_accommodation_tab(saved)
-                            )
+                        gr.Markdown("Save your preferences, then search. Hotel suggestions appear here.")
+                        accommodation_status, accommodation_results, hotel_choice = build_accommodation_tab(saved)
                     booked.change(lambda b: (gr.update(visible=b), gr.update(visible=not b)), booked, [booked_group, hotel_search], queue=False)
-                needed.change(lambda n: gr.update(visible=n), needed, stay_group, queue=False)
-                gr.Markdown("### Travel budget\nTrip totals cover all travelers; meal ranges below are per person.")
-                with gr.Row():
-                    dropdown("currency", "Currency", ["DKK", "EUR", "USD", "GBP", "SEK", "NOK"], "DKK")
-                    text("total", "Maximum total trip budget", "6000")
-                check("includes_travel", "Total includes travel to/from destination")
-                with gr.Accordion("Optional whole-trip budget ceilings", open=True):
-                    for key, label in (("accommodation_limit", "Accommodation"), ("food_limit", "Food"), ("activities_limit", "Activities"), ("transportation_limit", "Local transport")):
-                        text(key, label + " whole-trip ceiling", "1600" if ((key == "food_limit") or (key=="activities_limit"))  else "")
+                stay_skipped = gr.Markdown("Select **Accommodation needed** to search for hotels or enter a reservation.", visible=False)
+                needed.change(lambda n: (gr.update(visible=n), gr.update(visible=not n)), needed, [stay_group, stay_skipped], queue=False)
             with gr.Tab("🍋 Food & flavors"):
                 with gr.Row():
                     text("cuisines", "Preferred cuisines, comma-separated")
@@ -885,9 +893,13 @@ def render_form():
         ],
         outputs=[activity_status, activity_state],
         )
+        def generate_with_hotel(hotel, *inputs):
+            yield from run_itinerary_generation(*inputs, selected_hotel=hotel)
+
         generate_button.click(
-            fn=run_itinerary_generation,
+            fn=generate_with_hotel,
             inputs=[
+                hotel_choice,
                 saved,
                 destination_data,
                 destination,

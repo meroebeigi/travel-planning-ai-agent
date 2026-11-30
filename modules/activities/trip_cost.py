@@ -3,7 +3,7 @@ from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 from html import escape
 
 
-def trip_cost_card(itinerary, saved=None):
+def trip_cost_card(itinerary, saved=None, selected_hotel=None):
     saved = saved or {}
     budget = saved.get("budget", {})
     currency = budget.get("currency") or itinerary.currency
@@ -56,8 +56,15 @@ def trip_cost_card(itinerary, saved=None):
                 free.append(item.title)
 
     stay = saved.get("accommodation", {})
+    hotel_estimate = (selected_hotel or {}).get("estimated_party_cost")
+    if hotel_estimate is not None and selected_hotel.get("currency") == currency and not stay.get("already_booked"):
+        low += Decimal(str(hotel_estimate))
+        high += Decimal(str(hotel_estimate))
+        covered = True
+    else:
+        hotel_estimate = None
     for needed, value, label in [
-        (stay.get("needed"), stay.get("booked_total_cost"), "accommodation"),
+        (stay.get("needed") and hotel_estimate is None, stay.get("booked_total_cost"), "accommodation"),
         (budget.get("includes_destination_travel"), saved.get("trip", {}).get("destination_travel_total_cost"), "travel to and from the destination"),
     ]:
         if needed:

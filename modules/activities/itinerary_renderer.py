@@ -369,7 +369,7 @@ def _render_warnings(warnings: list[str]) -> str:
 def render_itinerary_html(
         itinerary: Itinerary, 
         unscheduled_activities: dict[Preference, list[Activity]] | None = None,
-        saved_preferences: dict | None = None,
+        saved_preferences: dict | None = None, selected_hotel: dict | None = None,
     ) -> str:
     """Convert an Itinerary object into a styled HTML page."""
 
@@ -666,7 +666,7 @@ def render_itinerary_html(
         </style>
     """
 
-    activities_cost = trip_cost_card(itinerary, saved_preferences)
+    activities_cost = trip_cost_card(itinerary, saved_preferences, selected_hotel)
 
     unscheduled_html = _render_additional_activities(
         unscheduled_activities or {}
