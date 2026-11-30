@@ -28,6 +28,7 @@ from modules.activities.schemas import (
     _validate_schedule_overlaps,
 )
 
+from modules.activities.meal_venues import assign_meal_venues
 from modules.activities.pricing import extract_activity_pricing
 from modules.activities.currency import convert_activity_pricing
 
@@ -84,6 +85,7 @@ def format_planning_input(
     data = planning_input.model_dump(
         mode="json",
         exclude={
+            "selected_meals": True,
             "activities": {
                 "__all__": {
                     "image_url",
@@ -93,6 +95,7 @@ def format_planning_input(
         },
     )
 
+    data["requested_meal_types"] = [kind for kind, picks in planning_input.selected_meals.items() if picks]
     return json.dumps(
         data,
         ensure_ascii=False,
@@ -860,13 +863,13 @@ For each meal:
 Do not invent restaurant names, addresses, ratings, prices,
 opening hours or URLs.
 
-Use selected_meals as meal anchors. Schedule each selected venue once for its chosen meal type when feasible. Copy supplied names and addresses exactly. Leave the restaurant null for other meals.
+Schedule requested_meal_types explicitly, including breakfast in the morning and a separate coffee/snack break (meal_type snack) in the afternoon when trip times permit. Leave restaurant names, addresses and MealDetails.restaurant empty. Python assigns verified nearby picks after planning.
 
 Food-related activities such as street food experiences
 or food markets should be scheduled at an appropriate
 eating time when possible.
 
-Only use restaurants supplied in selected_meals.
+Keep meal titles and descriptions generic.
 
 Respect dietary restrictions and allergies when planning
 the meal requirements.
@@ -1965,36 +1968,6 @@ def _validate_generated_itinerary(
             + ", ".join(missing_names)
         )
 
-    remaining = {meal: list(venues) for meal, venues in planning_input.selected_meals.items()}
-    for day in itinerary.days:
-        for item in day.items:
-            meal = item.meal_details
-            if not meal or not meal.restaurant:
-                continue
-            options = remaining.get(meal.meal_type, [])
-            match = next((v for v in options if v.name == meal.restaurant.name and v.address == meal.restaurant.address), None)
-            meal.restaurant = match
-            if match:
-                options.remove(match)
-    for meal_type, venues in remaining.items():
-        for venue in venues:
-            itinerary.warnings.append(f"Unscheduled {meal_type} pick: {venue.name}")
-
-    # Explicitly identify information that still needs research.
-    has_unresearched_meals = any(
-        item.item_type == ItineraryItemType.MEAL
-        and item.meal_details
-        and item.meal_details.restaurant is None
-        for day in itinerary.days
-        for item in day.items
-    )
-
-    if has_unresearched_meals:
-        itinerary.warnings.append(
-            "Restaurant names, addresses, prices and opening hours "
-            "have not yet been researched."
-        )
-
     logger.info(
         "Itinerary validation completed: %d scheduled activities, "
         "%d unplanned activities.",
@@ -2775,6 +2748,7 @@ def generate_itinerary(
             maximum_total 
         )
         itinerary.activity_costs_incomplete = costs_incomplete
+        assign_meal_venues(itinerary, planning_input)
         yield itinerary, unscheduled
 
     except ItineraryGenerationError:

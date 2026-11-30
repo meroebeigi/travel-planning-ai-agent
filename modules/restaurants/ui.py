@@ -380,7 +380,7 @@ def build_restaurants_tab(saved):
 
     records = gr.State({})
     meals = ("breakfast", "lunch", "dinner", "snacks")
-    picks = [gr.Dropdown(label=f"{meal.title()} picks", choices=[], multiselect=True, interactive=True) for meal in meals]
+    picks = [gr.Dropdown(label="Coffee & snack picks" if meal == "snacks" else f"{meal.title()} picks", choices=[], multiselect=True, interactive=True) for meal in meals]
 
     def refresh(records):
         return [
