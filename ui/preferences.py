@@ -32,6 +32,8 @@ from modules.activities.schemas import (
 from modules.activities.itinerary import generate_itinerary
 from modules.activities.itinerary_renderer import render_itinerary_html
 
+from modules.restaurants.ui import build_restaurants_tab
+
 logger = logging.getLogger(__name__)
 
 MEALS = ("breakfast", "lunch", "dinner", "snacks")
@@ -444,6 +446,7 @@ class PreferencesForm:
     save: gr.Button
     status: gr.Textbox
     preferences_json: gr.JSON | None
+    restaurant_results: gr.HTML | None = None
 
     @property
     def defaults(self):
@@ -451,22 +454,71 @@ class PreferencesForm:
 
 
 def bind_form(form, reset_outputs=()):
-    """Saving or editing invalidates downstream results in both entry points."""
     keys = list(form.fields)
-    json_outputs = [form.preferences_json] if form.preferences_json is not None else []
-    outputs = [form.saved, *json_outputs, form.status, *reset_outputs]
+
+    json_outputs = (
+        [form.preferences_json]
+        if form.preferences_json is not None
+        else []
+    )
+
+    reset_outputs = list(reset_outputs)
+
+    if form.restaurant_results is not None:
+        reset_outputs.append(form.restaurant_results)
+
+    outputs = [
+        form.saved,
+        *json_outputs,
+        form.status,
+        *reset_outputs,
+    ]
 
     def save(*values):
-        saved, payload, status = save_preferences(dict(zip(keys, values)))
-        return (saved, *([payload] if json_outputs else []), status, *({} for _ in reset_outputs))
+        saved, payload, status = save_preferences(
+            dict(zip(keys, values))
+        )
+
+        return (
+            saved,
+            *([payload] if json_outputs else []),
+            status,
+            *(
+                "" if output is form.restaurant_results else {}
+                for output in reset_outputs
+            ),
+        )
 
     def invalidate():
-        message = "Preferences changed. Save again to use your updated details."
-        return ({}, *([{}] if json_outputs else []), message, *({} for _ in reset_outputs))
+        message = (
+            "Preferences changed. Save again to use your updated details."
+        )
 
-    form.save.click(save, list(form.fields.values()), outputs)
-    gr.on(triggers=[component.input for component in form.fields.values()],
-          fn=invalidate, outputs=outputs, queue=False)
+        return (
+            {},
+            *([{}] if json_outputs else []),
+            message,
+            *(
+                "" if output is form.restaurant_results else {}
+                for output in reset_outputs
+            ),
+        )
+
+    form.save.click(
+        save,
+        list(form.fields.values()),
+        outputs,
+    )
+
+    gr.on(
+        triggers=[
+            component.input
+            for component in form.fields.values()
+        ],
+        fn=invalidate,
+        outputs=outputs,
+        queue=False,
+    )
 
 
 def render_form():
@@ -639,6 +691,9 @@ def render_form():
                     "Discover activities",
                     variant="primary",
                 )
+
+            with gr.Tab("🍽️ Restaurants"):
+                restaurant_status, restaurant_results = build_restaurants_tab(saved)
                 
             (
                 activity_status,
@@ -696,7 +751,14 @@ def render_form():
         status = gr.Textbox(label="Trip status", value="Enter your destination, then save.", interactive=False)
         with gr.Accordion("Shared preferences JSON", open=False):
             preferences_json = gr.JSON(label="The same validated object is available to all team modules")
-        return PreferencesForm(fields, saved, save, status, preferences_json)
+        return PreferencesForm(
+            fields,
+            saved,
+            save,
+            status,
+            preferences_json,
+            restaurant_results,
+        )
 
 
 
