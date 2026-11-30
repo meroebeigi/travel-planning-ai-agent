@@ -75,5 +75,8 @@ out center tags 1000;'''
             "venue_type":t.get("amenity") or t.get("shop", "restaurant"),
             "meal_services":{meal:t[meal] for meal in ("breakfast", "lunch", "dinner", "snack") if meal in t},
             "data_status":"live_openstreetmap","checked_at":fetched})
+    
+    
+    
     return rows
 

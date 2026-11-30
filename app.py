@@ -11,15 +11,27 @@ from ui.theme import launch_options
 #from ui.restaurant_results import build_app
 from ui.theme import launch_options
 
+import logging
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+    force=True,
+)
+
+logger = logging.getLogger(__name__)
+                           
 def search_restaurants(saved, include_snacks):
     if not saved:
         return {"message": "Save your trip preferences before searching."}
     recommendatios=recommend_with_reasoning(saved, include_snacks=include_snacks)
     print(recommendatios)
+    
     return recommendatios
 
 
 def build_app():
+    logger.info("Logging test: application started.")
     with gr.Blocks(title="Travel Planning AI Agent", analytics_enabled=False) as app:
         gr.Markdown("# Travel Planning AI Agent")
         form = render_form()

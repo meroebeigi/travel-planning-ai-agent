@@ -28,6 +28,9 @@ from modules.activities.schemas import (
     Activity,
     ItineraryPlanningInput,
     TripPreferences as ActivityTripPreferences,
+    RecommendedRestaurant,
+    RestaurantOption,
+    RestaurantPreference,
 )
 from modules.activities.itinerary import generate_itinerary
 from modules.activities.itinerary_renderer import render_itinerary_html
@@ -35,6 +38,12 @@ from modules.activities.itinerary_renderer import render_itinerary_html
 from modules.restaurants.ui import build_restaurants_tab
 
 from modules.accommodation.ui import build_accommodation_tab
+
+from ui.itinerary_export import (
+    export_itinerary_docx,
+    export_itinerary_pdf,
+)
+
 
 logger = logging.getLogger(__name__)
 
@@ -444,11 +453,79 @@ def build_activity_preferences(saved_preferences: dict[str, Any]):
     })
 
 
+def build_recommended_restaurants(restaurant_state):
+    """Convert restaurant recommendations into itinerary input models."""
+
+    
+
+    recommendations = (
+        (restaurant_state or {})
+        .get("restaurants", {})
+        .get("recommendations", [])
+    )
+
+    recommended = []
+
+    for item in recommendations:
+        coordinates = item.get("coordinates") or {}
+
+        cuisine = item.get("cuisine") or []
+        if isinstance(cuisine, list):
+            cuisine = ", ".join(str(value) for value in cuisine)
+        else:
+            cuisine = str(cuisine)
+
+        opening_hours = item.get("opening_hours")
+        if isinstance(opening_hours, dict):
+            opening_hours = json.dumps(opening_hours, ensure_ascii=False)
+        elif opening_hours is not None:
+            opening_hours = str(opening_hours)
+
+        preference_value = item.get("preference", "Maybe")
+
+        try:
+            preference = RestaurantPreference(preference_value)
+        except ValueError:
+            preference = RestaurantPreference.MAYBE
+
+        restaurant = RestaurantOption(
+            name=item.get("name") or "Unnamed venue",
+            address=item.get("address") or "",
+            source_url=item.get("source_url") or item.get("website") or "",
+            cuisine=cuisine or None,
+            currency=item.get("currency"),
+            rating=item.get("rating"),
+            opening_hours=opening_hours,
+            latitude=coordinates.get("latitude"),
+            longitude=coordinates.get("longitude"),
+        )
+
+        meal_services_data = item.get("meal_services") or {}
+
+        meal_services = [
+            meal
+            for meal, status in meal_services_data.items()
+            if str(status).strip().lower() == "yes"
+        ]
+
+        recommended.append(
+            RecommendedRestaurant(
+                id=str(item.get("id") or uuid4()),
+                restaurant=restaurant,
+                preference=preference,
+                meal_services=meal_services,
+            )
+        )
+
+    return recommended
+
+
 def run_itinerary_generation(
     saved_preferences,
     destination_data,
     destination_id,
     activity_state,
+    restaurant_state,
 ):
     """Generate and render the itinerary."""
 
@@ -456,11 +533,11 @@ def run_itinerary_generation(
     location = (destination_data or {}).get(str(destination_id))
 
     if not location:
-        yield "Please select a destination first.", "", state
+        yield "Please select a destination first.", "", state, None, None
         return
 
     if not saved_preferences:
-        yield "Please save your trip preferences first.", "", state
+        yield "Please save your trip preferences first.", "", state, None, None
         return
 
     selected = state.get("selected_activities", [])
@@ -469,7 +546,7 @@ def run_itinerary_generation(
         yield (
             "Please classify at least one activity before generating "
             "your itinerary. 'Maybe' is also a valid selection.",
-            "", state
+            "", state, None, None
         )
         return
 
@@ -481,53 +558,64 @@ def run_itinerary_generation(
             for activity in selected
         ]
 
+        restaurants = build_recommended_restaurants(restaurant_state)
+
         planning_input = ItineraryPlanningInput(
             destination=location["label"],
             timezone=location["timezone"],
             preferences=preferences,
             activities=activities,
+            restaurants=restaurants,
         )
 
-        yield "Preparing your itinerary...", "", state
+        yield "Preparing your itinerary...", "", state, None, None
 
         itinerary = None
         unscheduled_activities = {}
 
         for result in generate_itinerary(planning_input):
             if isinstance(result, str):
-                yield result, "", state
+                yield result, "", state, None, None
             else:
                 itinerary, unscheduled_activities = result
 
         if itinerary is None:
-            yield "Itinerary generation did not return a result.", "", state
+            yield "Itinerary generation did not return a result.", "", state, None, None
             return
         
         state["itinerary"] = itinerary.model_dump(mode="json")
         state["unscheduled_activities"] = {
-            preference.value: [
+            key.value if hasattr(key, "value") else str(key): [
                 activity.model_dump(mode="json")
-                if hasattr(activity, "model_dump")
-                else activity
                 for activity in activities
             ]
-            for preference, activities in unscheduled_activities.items()
+            for key, activities in unscheduled_activities.items()
         }
 
-        
+        pdf_path = export_itinerary_pdf(
+            itinerary,
+            unscheduled_activities,
+        )
+
+        docx_path = export_itinerary_docx(
+            itinerary,
+            unscheduled_activities,
+        )
 
         yield (
             "Itinerary generated successfully!",
             render_itinerary_html(itinerary, unscheduled_activities),
             state,
+            gr.update(value=pdf_path, visible=True),
+            gr.update(value=docx_path, visible=True),
         )
     except (ValidationError, ValueError, TypeError) as error:
         logger.exception("Invalid itinerary planning input")
-        yield f"Could not prepare the itinerary: {error}", "", state
+        yield f"Could not prepare the itinerary: {error}", "", state, None, None
 
     except Exception as error:
         logger.exception("Itinerary generation failed")
-        yield f"Itinerary generation failed: {error}", "", state
+        yield f"Itinerary generation failed: {error}", "", state, None, None
 
         
 
@@ -653,7 +741,7 @@ def bind_form(form, reset_outputs=()):
 def render_form():
     """Build the only preferences layout inside either Gradio application."""
     fields = {}
-    with gr.Blocks(title="Wander · Shared travel preferences", analytics_enabled=False) as demo:
+    with gr.Blocks(title="Wander · Shared travel preferences", analytics_enabled=False,css=CSS) as demo:
         saved = gr.State({})
         activity_state = gr.State(INITIAL_ACTIVITY_STATE.copy())
         gr.HTML('<div class="hero"><div class="kicker">WANDER / TEAM PREFERENCES</div><h1>One trip. One shared format.</h1><p>Your starting point for accommodation, food and activities.</p></div>')
@@ -825,14 +913,20 @@ def render_form():
                 )
 
             with gr.Tab("🍽️ Restaurants"):
-                restaurant_status, restaurant_results = build_restaurants_tab(saved)
+                restaurant_status, restaurant_results, restaurant_state = (
+                    build_restaurants_tab(saved)
+                )
                 
             (
                 activity_status,
                 generate_button,
                 itinerary_status,
                 itinerary_html,
+                itinerary_pdf_file,
+                itinerary_docx_file,
             ) = build_activities_tab(activity_state)
+
+            
 
         discover_button.click(
         fn=run_activity_discovery,
@@ -871,11 +965,14 @@ def render_form():
                 destination_data,
                 destination,
                 activity_state,
+                restaurant_state,
             ],
             outputs=[
                 itinerary_status,
                 itinerary_html,
                 activity_state,
+                itinerary_pdf_file,
+                itinerary_docx_file,
             ],
         )
 
@@ -898,7 +995,7 @@ def render_form():
 
 def build_app():
     """Standalone team form; no discovery or model credentials needed."""
-    with gr.Blocks(title="Wander · Shared travel preferences", analytics_enabled=False) as demo:
+    with gr.Blocks(title="Wander · Shared travel preferences", analytics_enabled=False,css=CSS) as demo:
         gr.HTML('<div class="hero"><div class="kicker">WANDER / TEAM PREFERENCES</div><h1>One trip. One shared format.</h1><p>Your starting point for accommodation, food and activities.</p></div>')
         gr.Markdown("Complete the four tabs and save. Copy the validated JSON for all three modules. This form makes no API calls.")
         form = render_form()

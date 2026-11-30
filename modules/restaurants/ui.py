@@ -1,6 +1,8 @@
 """Gradio UI for restaurant and meal recommendations."""
 
+import copy
 from html import escape
+import logging
 from urllib.parse import quote, urlparse
 
 import gradio as gr
@@ -8,11 +10,18 @@ import gradio as gr
 from modules.restaurants.reasoning import recommend_with_reasoning
 
 
+logger = logging.getLogger(__name__)
+
 WEEKDAYS = (
     "Monday", "Tuesday", "Wednesday", "Thursday",
     "Friday", "Saturday", "Sunday",
 )
 
+RESTAURANT_PREFERENCE_CHOICES = [
+    "Want to visit",
+    "Maybe",
+    "Not interested",
+]
 
 def _safe_url(value):
     """Accept only absolute HTTP(S) URLs."""
@@ -360,10 +369,10 @@ def render_restaurant_results(data):
 
 
 def search_restaurants(saved, include_snacks):
-    """Run restaurant discovery and render its recommendations."""
+    """Run restaurant discovery and return recommendation data."""
 
     if not saved:
-        return "Save your trip preferences before searching.", ""
+        return "Save your trip preferences before searching.", []
 
     try:
         data = recommend_with_reasoning(
@@ -371,10 +380,15 @@ def search_restaurants(saved, include_snacks):
             include_snacks=include_snacks,
         )
 
-        restaurants = data.get("restaurants") or {}
-        count = len(restaurants.get("recommendations") or [])
+        restaurant_data = data.get("restaurants") or {}
+        recommendations = restaurant_data.get("recommendations") or []
 
-        status = restaurants.get("status", "unknown")
+        # Keep each restaurant's preference unselected initially.
+        for restaurant in recommendations:
+            restaurant["preference"] = None
+
+        count = len(recommendations)
+        status = restaurant_data.get("status", "unknown")
 
         if status == "error":
             message = "Restaurant discovery could not be completed."
@@ -386,16 +400,110 @@ def search_restaurants(saved, include_snacks):
         ai_status = (data.get("ai") or {}).get("status")
 
         if ai_status == "error":
-            message += " AI selection is unavailable; meal suggestions are still shown."
+            message += (
+                " AI selection is unavailable; "
+                "filtered restaurant results are retained."
+            )
 
-        return message, render_restaurant_results(data)
+        return message, data
 
     except Exception:
+        logger.exception("Restaurant search failed.")
+
         return (
             "Restaurant search failed. Check the provider configuration and logs.",
-            "",
+            None,
         )
 
+def update_restaurant_preference(data, restaurant_id, preference):
+    """Update a restaurant preference while preserving all search results."""
+
+    if not data:
+        return data
+
+    updated_data = copy.deepcopy(data)
+
+    recommendations = (
+        updated_data.get("restaurants", {})
+        .get("recommendations", [])
+    )
+
+    for restaurant in recommendations:
+        if str(restaurant.get("id")) == str(restaurant_id):
+            restaurant["preference"] = preference
+            break
+
+    return updated_data
+
+def render_restaurant_preferences(data, restaurant_state):
+    """Render meal categories with a preference dropdown under each card."""
+
+    if not data:
+        gr.Markdown("Search for restaurants to see recommendations.")
+        return
+
+    restaurants_data = data.get("restaurants") or {}
+    recommendations = restaurants_data.get("recommendations") or []
+    meals = data.get("meals") or {}
+
+    by_id = {
+        str(restaurant.get("id")): restaurant
+        for restaurant in recommendations
+        if restaurant.get("id")
+    }
+
+    meal_titles = {
+        "breakfast": "Breakfast",
+        "lunch": "Lunch",
+        "dinner": "Dinner",
+        "snacks": "Snacks & coffee",
+    }
+
+    for meal, title in meal_titles.items():
+        group = meals.get(meal) or {}
+        options = group.get("options") or []
+
+        if not options:
+            continue
+
+        gr.Markdown(f"## {title}")
+
+        if group.get("message"):
+            gr.Markdown(group["message"])
+
+        for option in options:
+            restaurant = option.get("restaurant") or {}
+            restaurant_id = str(restaurant.get("id") or "")
+            saved_restaurant = by_id.get(restaurant_id)
+
+            if not saved_restaurant:
+                continue
+
+            gr.HTML(
+                _restaurant_card(
+                    saved_restaurant,
+                    meal_info=option,
+                )
+            )
+
+            preference = gr.Dropdown(
+                choices=RESTAURANT_PREFERENCE_CHOICES,
+                value=saved_restaurant.get("preference"),
+                label="Your preference",
+                interactive=True,
+            )
+
+            preference.change(
+                fn=lambda current_data, selected, rid=restaurant_id: (
+                    update_restaurant_preference(
+                        current_data,
+                        rid,
+                        selected,
+                    )
+                ),
+                inputs=[restaurant_state, preference],
+                outputs=restaurant_state,
+            )
 
 def build_restaurants_tab(saved):
     """Create the restaurant recommendations tab."""
@@ -415,13 +523,18 @@ def build_restaurants_tab(saved):
         variant="primary",
     )
 
+    restaurant_state = gr.State(None)
+
     status = gr.Markdown()
-    results = gr.HTML()
 
     search_button.click(
         fn=search_restaurants,
         inputs=[saved, include_snacks],
-        outputs=[status, results],
+        outputs=[status, restaurant_state],
     )
 
-    return status, results
+    @gr.render(inputs=restaurant_state)
+    def render_restaurants(data):
+        render_restaurant_preferences(data, restaurant_state)
+
+    return status, None, restaurant_state

@@ -233,4 +233,24 @@ def build_activities_tab(activity_state):
         itinerary_status = gr.Markdown()
         itinerary_html = gr.HTML()
 
-    return status, generate_button, itinerary_status, itinerary_html
+        with gr.Row():
+            itinerary_pdf_file = gr.File(
+                label="Download itinerary (PDF)",
+                visible=False,
+                interactive=False,
+            )
+
+            itinerary_docx_file = gr.File(
+                label="Download itinerary (DOCX)",
+                visible=False,
+                interactive=False,
+            )
+
+    return (
+        status,
+        generate_button,
+        itinerary_status,
+        itinerary_html,
+        itinerary_pdf_file,
+        itinerary_docx_file,
+    )
