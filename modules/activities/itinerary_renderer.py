@@ -3,6 +3,7 @@
 
 from datetime import date, datetime
 from html import escape
+from .trip_cost import trip_cost_card
 from urllib.parse import urlparse
 
 from modules.activities.schemas import Activity, Itinerary, ItineraryItemType, Preference
@@ -368,6 +369,7 @@ def _render_warnings(warnings: list[str]) -> str:
 def render_itinerary_html(
         itinerary: Itinerary, 
         unscheduled_activities: dict[Preference, list[Activity]] | None = None,
+        saved_preferences: dict | None = None,
     ) -> str:
     """Convert an Itinerary object into a styled HTML page."""
 
@@ -664,41 +666,7 @@ def render_itinerary_html(
         </style>
     """
 
-    activities_cost = ""
-
-    minimum = itinerary.estimated_cost_total_minimum
-    maximum = itinerary.estimated_cost_total_maximum
-    currency = _safe_text(itinerary.currency or "")
-
-    if minimum is not None or maximum is not None:
-        if minimum is not None and maximum is not None:
-            if (minimum == maximum) or (minimum>maximum):
-                cost_text = _format_price(minimum)
-            else:
-                cost_text = (
-                    f"{_format_price(minimum)}–"
-                    f"{_format_price(maximum)}"
-                )
-        elif minimum is not None:
-            cost_text = f"From {_format_price(minimum)}"
-        else:
-            cost_text = f"Up to {_format_price(maximum)}"
-
-        incomplete_note = (
-            '<span class="cost-note">'
-            'Some activity prices are still unknown.'
-            '</span>'
-            if itinerary.activity_costs_incomplete
-            else ""
-        )
-
-        activities_cost = (
-            '<div class="activities-cost">'
-            '<strong>Estimated activities cost </strong>'
-            f'<p>{currency} {cost_text}</p>'
-            f'{incomplete_note}'
-            '</div>'
-        )
+    activities_cost = trip_cost_card(itinerary, saved_preferences)
 
     unscheduled_html = _render_additional_activities(
         unscheduled_activities or {}

@@ -540,7 +540,7 @@ def run_itinerary_generation(
 
         yield (
             "Itinerary generated successfully!",
-            render_itinerary_html(itinerary, unscheduled_activities),
+            render_itinerary_html(itinerary, unscheduled_activities, saved_preferences),
             state,
         )
     except (ValidationError, ValueError, TypeError) as error:
