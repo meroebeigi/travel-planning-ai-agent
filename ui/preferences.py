@@ -34,6 +34,8 @@ from modules.activities.itinerary_renderer import render_itinerary_html
 
 from modules.restaurants.ui import build_restaurants_tab
 
+from modules.accommodation.ui import build_accommodation_tab
+
 logger = logging.getLogger(__name__)
 
 MEALS = ("breakfast", "lunch", "dinner", "snacks")
@@ -43,6 +45,117 @@ CSS = """
 .hero { background:linear-gradient(115deg,#075e66,#148786 65%,#ef9d65 140%); color:white; border-radius:24px; padding:32px; margin:12px 0 24px; }
 .hero h1 { color:white; font-size:40px; margin:8px 0; }
 .hero p { color:#efffff; } .kicker { letter-spacing:.16em; font-size:12px; }
+
+.accommodation-card {
+    background: white;
+    border: 1px solid #e5e3dd;
+    border-radius: 14px;
+    padding: 18px;
+    margin: 12px 0;
+}
+
+.accommodation-card h3 {
+    margin: 0 0 8px;
+    color: #075e66;
+}
+
+.accommodation-prices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 28px;
+    margin: 16px 0;
+}
+
+.accommodation-prices div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.accommodation-prices small,
+.accommodation-disclaimer {
+    color: #777;
+}
+
+.accommodation-explanation {
+    font-size: 13px;
+}
+
+.accommodation-card a {
+    color: #087c80;
+    font-weight: 600;
+}
+
+.accommodation-warnings {
+    color: #805d28;
+    font-size: 13px;
+}
+
+/* Restaurant recommendations */
+
+.restaurant-results {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.restaurant-card {
+    background: white;
+    border: 1px solid #e5e3dd;
+    border-radius: 14px;
+    padding: 18px;
+    margin: 12px 0;
+}
+
+.restaurant-card h3 {
+    color: #075e66;
+    margin: 0 0 8px;
+}
+
+.restaurant-card p {
+    margin: 6px 0;
+}
+
+.restaurant-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin: 12px 0;
+}
+
+.restaurant-meta div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.restaurant-meta small {
+    color: #777;
+}
+
+.restaurant-card a {
+    color: #087c80;
+    font-weight: 600;
+}
+
+.restaurant-warning {
+    color: #805d28;
+    font-size: 13px;
+    margin: 8px 0;
+}
+
+.restaurant-summary {
+    color: #555;
+    margin-bottom: 16px;
+}
+
+.restaurant-meal-section {
+    margin: 20px 0;
+}
+
+.restaurant-meal-section h3 {
+    color: #075e66;
+}
 """
 
 
@@ -447,6 +560,8 @@ class PreferencesForm:
     status: gr.Textbox
     preferences_json: gr.JSON | None
     restaurant_results: gr.HTML | None = None
+    accommodation_status: Any = None
+    accommodation_results: gr.HTML | None = None
 
     @property
     def defaults(self):
@@ -467,6 +582,12 @@ def bind_form(form, reset_outputs=()):
     if form.restaurant_results is not None:
         reset_outputs.append(form.restaurant_results)
 
+    if form.accommodation_status is not None:
+        reset_outputs.append(form.accommodation_status)
+
+    if form.accommodation_results is not None:
+        reset_outputs.append(form.accommodation_results)
+
     outputs = [
         form.saved,
         *json_outputs,
@@ -484,7 +605,11 @@ def bind_form(form, reset_outputs=()):
             *([payload] if json_outputs else []),
             status,
             *(
-                "" if output is form.restaurant_results else {}
+                "" if output in (
+                    form.restaurant_results,
+                    form.accommodation_status,
+                    form.accommodation_results,
+                ) else {}
                 for output in reset_outputs
             ),
         )
@@ -499,7 +624,11 @@ def bind_form(form, reset_outputs=()):
             *([{}] if json_outputs else []),
             message,
             *(
-                "" if output is form.restaurant_results else {}
+                "" if output in (
+                    form.restaurant_results,
+                    form.accommodation_status,
+                    form.accommodation_results,
+                ) else {}
                 for output in reset_outputs
             ),
         )
@@ -645,6 +774,9 @@ def render_form():
                         with gr.Row():
                             text("nightly", "Maximum price per night for all rooms", "800")
                             number("rooms", "Rooms", 1, 1)
+                            accommodation_status, accommodation_results = (
+                                build_accommodation_tab(saved)
+                            )
                     booked.change(lambda b: (gr.update(visible=b), gr.update(visible=not b)), booked, [booked_group, hotel_search], queue=False)
                 needed.change(lambda n: gr.update(visible=n), needed, stay_group, queue=False)
                 gr.Markdown("### Travel budget\nTrip totals cover all travelers; meal ranges below are per person.")
@@ -758,6 +890,8 @@ def render_form():
             status,
             preferences_json,
             restaurant_results,
+            accommodation_status,
+            accommodation_results,
         )
 
 
