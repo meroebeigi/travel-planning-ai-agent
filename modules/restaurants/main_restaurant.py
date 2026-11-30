@@ -356,6 +356,7 @@ def group_meals(result, *, preferences=None, include_snacks=True, limit=5):
     if isinstance(preferences, dict):
         preferences = TripPreferences.model_validate(preferences)
     groups = {}
+    pools = {}
     for meal in MEALS:
         if meal == "snacks" and not include_snacks:
             continue
@@ -371,12 +372,31 @@ def group_meals(result, *, preferences=None, include_snacks=True, limit=5):
                               "budget_fit": budget_status, "budget_reason": budget_reason,
                               "party_size": preferences.travelers.adults + preferences.travelers.children if preferences else None,
                               "meal_suitability": status, "meal_reason": reason})
-        # Prefer explicit service tags, retain deterministic recommendation order within ties.
-        priority = {"in_range":0,"below_maximum":1,"cheaper":1,"overlap":2,"not_set":3,"unknown":4}
-        items.sort(key=lambda item: (priority[item["budget_fit"]], item["meal_suitability"] != "community_reported"))
-        groups[meal] = {"options": items[:limit],
-                        "message": "Confirm hours, menu, price and dietary requirements before visiting." if items else
+        groups[meal] = {"options": [], "message":
+                        "Confirm hours, menu, price and dietary requirements before visiting." if items else
                         "No matching live options found for this meal type. Try another area or confirm service directly."}
+        pools[meal] = items
+
+    # Give each meal a turn before filling the next position in every list.
+    appearances = {}
+    preferred_types = {"breakfast": {"bakery", "cafe"}, "lunch": {"cafe", "restaurant", "food_court"},
+                       "dinner": {"restaurant"}, "snacks": {"bakery", "cafe", "ice_cream"}}
+    budget_order = {"in_range": 0, "below_maximum": 1, "cheaper": 1, "overlap": 2, "not_set": 3, "unknown": 4}
+    for _ in range(limit):
+        for meal, pool in pools.items():
+            if not pool:
+                continue
+            def rank(item):
+                venue = item["restaurant"]
+                return (item["meal_suitability"] != "community_reported",
+                        budget_order[item["budget_fit"]],
+                        venue["venue_type"] not in preferred_types[meal],
+                        appearances.get(venue["id"], 0))
+            best = min(pool, key=rank)
+            pool.remove(best)
+            groups[meal]["options"].append(best)
+            venue_id = best["restaurant"]["id"]
+            appearances[venue_id] = appearances.get(venue_id, 0) + 1
     return groups
 
 
