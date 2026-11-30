@@ -188,11 +188,14 @@ def _restaurant_card(restaurant, *, reason=None, meal_info=None):
         else ""
     )
 
+    google_rating = restaurant.get("google_rating")
+    rating_html = f"<p>★ {google_rating:.1f}/5 on Google Maps</p>" if google_rating is not None else ""
     return f"""
     <article class="restaurant-card">
         <div class="restaurant-card-header">
             <div>
                 <h3>{name}</h3>
+                {rating_html}
                 <p class="restaurant-address">{address}</p>
             </div>
             <span class="restaurant-venue">
@@ -362,7 +365,7 @@ def build_restaurants_tab(saved):
 
     gr.Markdown(
         "Discover restaurants, cafés and meal suggestions "
-        "based on your saved trip preferences."
+        "rated above 4.0 on Google Maps, using your saved preferences."
     )
 
     include_snacks = gr.Checkbox(

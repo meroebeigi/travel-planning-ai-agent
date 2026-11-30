@@ -37,7 +37,7 @@ from shared.models import Candidate, ModuleResult, TripPreferences, VenuePriceRa
 # ========================================================================
 
 FIELDS = ",".join("places." + name for name in (
-    "id", "displayName", "formattedAddress", "location", "types", "primaryType",
+    "id", "rating", "displayName", "formattedAddress", "location", "types", "primaryType",
     "googleMapsUri", "websiteUri", "businessStatus", "regularOpeningHours",
     "priceLevel", "priceRange", "servesBreakfast", "servesLunch", "servesDinner", "servesVegetarianFood", "attributions", "photos"))
 
@@ -87,7 +87,7 @@ def search_google(preferences, *, categories=("restaurant", "cafe", "bakery"), p
     rows = {}
     for category in categories:
         body = {"textQuery": f"{category} in {p.destination.city}, {p.destination.country}",
-                "includedType": category, "strictTypeFiltering": True,
+                "minRating": 4.0, "includedType": category, "strictTypeFiltering": True,
                 "pageSize": page_size, "languageCode": "en"}
         request = Request("https://places.googleapis.com/v1/places:searchText",
             data=json.dumps(body).encode(), headers={"Content-Type":"application/json",
@@ -108,13 +108,16 @@ def search_google(preferences, *, categories=("restaurant", "cafe", "bakery"), p
         for place in payload.get("places", []):
             if not place.get("id") or place.get("businessStatus") in ("CLOSED_PERMANENTLY", "CLOSED_TEMPORARILY"):
                 continue
+            rating = place.get("rating")
+            if not isinstance(rating, (int, float)) or not 4.0 < rating <= 5.0:
+                continue
             services = {meal: "yes" if place[field] else "no"
                         for meal, field in (("breakfast","servesBreakfast"),("lunch","servesLunch"),("dinner","servesDinner")) if field in place}
             types = place.get("types", [])
             kind = "bakery" if "bakery" in types else "cafe" if "cafe" in types else "restaurant"
             hours = place.get("regularOpeningHours", {})
             rows[place["id"]] = {
-                "id":"google-" + place["id"], "name":place.get("displayName", {}).get("text", "Unnamed place"),
+                "id":"google-" + place["id"], "google_rating":rating, "name":place.get("displayName", {}).get("text", "Unnamed place"),
                 "city":p.destination.city, "country":p.destination.country, "area":"",
                 "address":place.get("formattedAddress"), "coordinates":place.get("location"),
                 "cuisine":[t.removesuffix("_restaurant").replace("_", " ") for t in types if t.endswith("_restaurant") and t != "restaurant"],
@@ -146,6 +149,7 @@ def search_live(preferences):
 # ========================================================================
 
 class RestaurantCandidate(Candidate):
+    google_rating: float | None = None
     coordinates: dict[str, float] | None = None
     cuisine: list[str]
     dietary_options: list[str]
@@ -280,7 +284,7 @@ def recommend(preferences: TripPreferences | dict, *, candidates=None,
             "Open for proposed meal interval" if is_open else "",
         ]))
         ranked.append(RestaurantCandidate(
-            id=row["id"], name=row["name"], address=row.get("address"), coordinates=coords,
+            id=row["id"], name=row["name"], google_rating=row.get("google_rating"), address=row.get("address"), coordinates=coords,
             source_url=row.get("source_url"), estimated_party_cost=price, currency=p.budget.currency,
             explanation=reason, reason=reason, cuisine=row["cuisine"], dietary_options=row["dietary_options"],
             dietary_status=row.get("dietary_status","unverified"),
