@@ -21,6 +21,10 @@ CITY_BOUNDS = {
     ("aarhus", "denmark"): "56.10,10.10,56.21,10.27",
 }
 
+class OverpassUnavailable(RuntimeError):
+    """No endpoint supplied a complete result for this query."""
+
+
 def search_named_places(preferences: TripPreferences, selector: str) -> list[dict[str, Any]]:
     """Fetch named OSM features matching an application-defined tag selector."""
     city = preferences.destination.city
@@ -65,12 +69,13 @@ out tags 50;"""
                     "Content-Type": "application/x-www-form-urlencoded",
                 },
             )
-            with urllib.request.urlopen(req, timeout=18) as resp:
+            with urllib.request.urlopen(req, timeout=30) as resp:
                 data = json.loads(resp.read().decode())
                 elements = data.get("elements")
                 if not data.get("remark") and isinstance(elements, list):
                     return elements
-        except Exception as e:
-            logger.debug("Overpass endpoint %s failed: %s", endpoint, e)
+                logger.warning("Incomplete Overpass response from %s", endpoint)
+        except (OSError, ValueError, AttributeError) as e:
+            logger.warning("Overpass endpoint %s failed: %s", endpoint, e)
             continue
-    return []
+    raise OverpassUnavailable()

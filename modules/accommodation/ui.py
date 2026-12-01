@@ -37,10 +37,7 @@ def render_accommodations(result, preferences: TripPreferences) -> str:
     """Render accommodation recommendations as HTML cards."""
 
     if not result.recommendations:
-        return (
-            "<p>No accommodation recommendations found. "
-            "Try changing the accommodation types or nightly budget.</p>"
-        )
+        return ""
 
     accommodation = preferences.accommodation
     nights = 1
@@ -144,7 +141,9 @@ def search_accommodations(saved_preferences):
             else "No matching accommodations found."
         )
 
-        if result.status == "partial":
+        if not result.recommendations and result.warnings:
+            status = " ".join(result.warnings)
+        elif result.status == "partial":
             status = "Search completed with limitations."
 
         return status, render_accommodations(result, preferences), {

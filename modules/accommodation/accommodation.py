@@ -3,7 +3,7 @@
 from decimal import Decimal
 from typing import Any
 
-from modules.accommodation.overpass import search_named_places
+from modules.accommodation.overpass import OverpassUnavailable, search_named_places
 from shared.models import (
     Candidate,
     ModuleResult,
@@ -217,7 +217,14 @@ def recommend(
         )
 
     # 3. Live accommodation search
-    recommendations = search_live_accommodations(preferences, candidates=candidates)
+    try:
+        elements = candidates if candidates is not None else search_osm_accommodations(preferences)
+    except OverpassUnavailable:
+        return ModuleResult(agent="accommodation", status="partial", warnings=[
+            "OpenStreetMap could not complete the hotel search. Retry with the same budget."
+        ])
+
+    recommendations = search_live_accommodations(preferences, candidates=elements)
 
     if recommendations:
         warnings = []
@@ -236,13 +243,11 @@ def recommend(
             warnings=warnings,
         )
 
-    # 4. Fallback if live search returned no matches or provider unavailable
-    return ModuleResult(
-        agent="accommodation",
-        status="partial",
-        recommendations=[],
-        warnings=[
-            f"No live accommodations found matching criteria in {preferences.destination.city}. "
-            "Please check provider connectivity or adjust nightly price budget."
-        ],
-    )
+    if any(element.get("tags", {}).get("name") for element in elements):
+        message = (f"None of the returned properties fit the estimated nightly ceiling of "
+                   f"{accommodation.max_price_per_night} {currency} for all rooms. "
+                   "Try a higher nightly ceiling or another accommodation type.")
+    else:
+        message = (f"OpenStreetMap returned no named properties of the selected types "
+                   f"in the search area for {preferences.destination.city}. Try another accommodation type.")
+    return ModuleResult(agent="accommodation", status="ok", warnings=[message])
