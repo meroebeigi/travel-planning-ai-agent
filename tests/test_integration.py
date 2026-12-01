@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 from copy import deepcopy
 from pydantic import ValidationError
 from shared.validation import validate_preferences, budget_warnings
@@ -54,7 +55,8 @@ class ContractTests(unittest.TestCase):
         item["accommodation"] = {"needed": False}
         validate_preferences(item)
     def test_scaffolds_do_not_claim_complete_itinerary(self):
-        result = plan(data())
+        with patch("modules.restaurants.provider.search_google", return_value=[]):
+            result = plan(data())
         self.assertEqual(result["status"], "prototype_incomplete")
         self.assertEqual(len(result["modules"]), 3)
 

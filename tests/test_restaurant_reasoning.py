@@ -11,7 +11,7 @@ class ReasoningTests(unittest.TestCase):
             RestaurantCandidate(id="osm-node-1",name="Provider record",currency="DKK",
                 explanation="Price unknown",cuisine=["Italian"],dietary_options=["vegetarian"],
                 dietary_status="community_reported",allergy_status="none_reported",
-                data_status="live_openstreetmap",reason="Price unknown",score=1,
+                data_status="live_google_places",reason="Price unknown",score=1,
                 confirmation_required=["Confirm price"])])
     def client(self, ids):
         c=MagicMock()
