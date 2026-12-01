@@ -18,6 +18,9 @@ OVERPASS_ENDPOINTS = [
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ]
 
+SERVER_TIMEOUT_SECONDS = 60
+QUERY_TIMEOUT_SECONDS = 55  # Leave time to receive the response.
+
 CITY_BOUNDS = {
     ("copenhagen", "denmark"): "55.665,12.55,55.69,12.59",
     ("aarhus", "denmark"): "56.10,10.10,56.21,10.27",
@@ -36,10 +39,10 @@ def search_named_places(preferences: TripPreferences, selector: str) -> list[dic
 
     if (city.casefold(), country.casefold()) == ("paris", "france"):
         # Paris municipality, OSM relation 7444. Skip the country and city name scans.
-        query = f'''[out:json][timeout:10];area(3600007444)->.city;
+        query = f'''[out:json][timeout:{QUERY_TIMEOUT_SECONDS}];area(3600007444)->.city;
 nwr(area.city){selector}["name"];out tags 50;'''
     elif bounds:
-        query = f"""[out:json][timeout:20];
+        query = f"""[out:json][timeout:{QUERY_TIMEOUT_SECONDS}];
 (
   nwr({bounds}){selector}["name"];
 );
@@ -47,7 +50,7 @@ out tags 50;"""
     else:
         c_json = json.dumps(country)
         city_json = json.dumps(city)
-        query = f"""[out:json][timeout:25];
+        query = f"""[out:json][timeout:{QUERY_TIMEOUT_SECONDS}];
 (
   area["boundary"="administrative"]["admin_level"="2"]["name"={c_json}];
   area["boundary"="administrative"]["admin_level"="2"]["name:en"={c_json}];
@@ -69,7 +72,7 @@ out tags 50;"""
 
 @lru_cache(maxsize=128)
 def _fetch_places(query: str, configured_endpoint: str, cache_window: int) -> list[dict[str, Any]]:
-    deadline = time.monotonic() + 32
+    deadline = time.monotonic() + SERVER_TIMEOUT_SECONDS * len(OVERPASS_ENDPOINTS)
     endpoints = dict.fromkeys([configured_endpoint, *OVERPASS_ENDPOINTS])
     for endpoint in endpoints:
         if not endpoint.startswith("https://"):
@@ -86,7 +89,7 @@ def _fetch_places(query: str, configured_endpoint: str, cache_window: int) -> li
                     "Content-Type": "application/x-www-form-urlencoded",
                 },
             )
-            with urllib.request.urlopen(req, timeout=min(remaining, 15)) as resp:
+            with urllib.request.urlopen(req, timeout=min(remaining, SERVER_TIMEOUT_SECONDS)) as resp:
                 data = json.loads(resp.read().decode())
                 elements = data.get("elements")
                 if not data.get("remark") and isinstance(elements, list):
