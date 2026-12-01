@@ -115,6 +115,7 @@ def render_accommodations(result, preferences: TripPreferences) -> str:
                 classification, not verified booking rates. Confirm prices
                 and availability directly with the property.
             </p>
+            <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
             {warnings}
             {''.join(cards)}
         </div>

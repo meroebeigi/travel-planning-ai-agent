@@ -1,5 +1,12 @@
 """Accommodation recommendations from OpenStreetMap."""
 
+import hashlib
+import json
+import logging
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from decimal import Decimal
 from typing import Any
 
@@ -29,6 +36,40 @@ def search_osm_accommodations(preferences: TripPreferences) -> list[dict[str, An
     """Query live accommodation in destination city via OpenStreetMap Overpass API."""
     type_regex = _get_osm_type_regex(preferences.accommodation.types)
     return search_named_places(preferences, f'["tourism"~"{type_regex}"]')
+
+
+def _discover_properties(preferences):
+    destination = preferences.destination
+    key = [destination.city.casefold(), destination.country.casefold(),
+           _get_osm_type_regex(sorted(preferences.accommodation.types))]
+    digest = hashlib.sha256(json.dumps(key).encode()).hexdigest()
+    directory = Path(os.getenv("WANDER_HOTEL_CACHE") or Path.home() / ".cache" / "wander" / "hotels")
+    path = directory / (digest + ".json")
+    try:
+        elements = search_osm_accommodations(preferences)
+    except OverpassUnavailable:
+        sources = [(path, f"Saved results for {destination.city}")]
+        if key[:2] == ["paris", "france"] and "hotel" in preferences.accommodation.types:
+            sources.append((Path(__file__).with_name("paris_hotels.json"), "Saved hotel sample for Paris, Opéra area"))
+        for source, label in sources:
+            try:
+                record = json.loads(source.read_text(encoding="utf-8"))
+                rows = record["elements"]
+                if isinstance(rows, list) and rows and all(isinstance(row, dict) and isinstance(row.get("tags"), dict) for row in rows):
+                    return rows, [f"{label}, retrieved {record['retrieved']}. Live lookup unavailable."]
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        raise
+
+    if elements:
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            with NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False) as tmp:
+                json.dump({"retrieved": datetime.now(timezone.utc).date().isoformat(), "elements": elements}, tmp)
+            os.replace(tmp.name, path)
+        except OSError as error:
+            logging.getLogger(__name__).warning("Could not save hotel results: %s", error)
+    return elements, []
 
 
 def _estimate_nightly_rate(
@@ -218,7 +259,7 @@ def recommend(
 
     # 3. Live accommodation search
     try:
-        elements = candidates if candidates is not None else search_osm_accommodations(preferences)
+        elements, warnings = (candidates, []) if candidates is not None else _discover_properties(preferences)
     except OverpassUnavailable:
         return ModuleResult(agent="accommodation", status="partial", warnings=[
             "OpenStreetMap could not complete the hotel search. Retry with the same budget."
@@ -227,7 +268,6 @@ def recommend(
     recommendations = search_live_accommodations(preferences, candidates=elements)
 
     if recommendations:
-        warnings = []
         if preferences.budget.accommodation_limit is not None:
             total_est = recommendations[0].estimated_party_cost
             if total_est and total_est > preferences.budget.accommodation_limit:
@@ -250,4 +290,4 @@ def recommend(
     else:
         message = (f"OpenStreetMap returned no named properties of the selected types "
                    f"in the search area for {preferences.destination.city}. Try another accommodation type.")
-    return ModuleResult(agent="accommodation", status="ok", warnings=[message])
+    return ModuleResult(agent="accommodation", status="ok", warnings=[*warnings, message])
