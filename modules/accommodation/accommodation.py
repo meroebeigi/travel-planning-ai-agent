@@ -32,24 +32,26 @@ def _get_osm_type_regex(types: list[str]) -> str:
     return "^(" + "|".join(osm_types) + ")$"
 
 
-def search_osm_accommodations(preferences: TripPreferences) -> list[dict[str, Any]]:
+def search_osm_accommodations(preferences: TripPreferences, scope=None) -> list[dict[str, Any]]:
     """Query live accommodation in destination city via OpenStreetMap Overpass API."""
     type_regex = _get_osm_type_regex(preferences.accommodation.types)
-    return search_named_places(preferences, f'["tourism"~"{type_regex}"]')
+    return search_named_places(preferences, f'["tourism"~"{type_regex}"]', scope)
 
 
-def _discover_properties(preferences):
+def _discover_properties(preferences, scope=None):
     destination = preferences.destination
     key = [destination.city.casefold(), destination.country.casefold(),
            _get_osm_type_regex(sorted(preferences.accommodation.types))]
+    if scope:
+        key.extend(scope[:3])
     digest = hashlib.sha256(json.dumps(key).encode()).hexdigest()
     directory = Path(os.getenv("WANDER_HOTEL_CACHE") or Path.home() / ".cache" / "wander" / "hotels")
     path = directory / (digest + ".json")
     try:
-        elements = search_osm_accommodations(preferences)
+        elements = search_osm_accommodations(preferences, scope)
     except OverpassUnavailable:
         sources = [(path, f"Saved results for {destination.city}")]
-        if key[:2] == ["paris", "france"] and "hotel" in preferences.accommodation.types:
+        if key[:2] == ["paris", "france"] and "hotel" in preferences.accommodation.types and (not scope or (not preferences.accommodation.preferred_area and abs(scope[0]-48.8566) < 0.005 and abs(scope[1]-2.3522) < 0.005)):
             sources.append((Path(__file__).with_name("paris_hotels.json"), "Saved hotel sample for Paris, Opéra area"))
         for source, label in sources:
             try:
@@ -222,6 +224,7 @@ def search_live_accommodations(
 def recommend(
     preferences: TripPreferences,
     candidates: list[dict[str, Any]] | None = None,
+    *, scope=None,
 ) -> ModuleResult:
     """Recommend accommodation using live search and traveler preferences."""
     accommodation = preferences.accommodation
@@ -259,7 +262,7 @@ def recommend(
 
     # 3. Live accommodation search
     try:
-        elements, warnings = (candidates, []) if candidates is not None else _discover_properties(preferences)
+        elements, warnings = (candidates, []) if candidates is not None else _discover_properties(preferences, scope)
     except OverpassUnavailable:
         return ModuleResult(agent="accommodation", status="partial", warnings=[
             "OpenStreetMap could not complete the hotel search. Retry with the same budget."

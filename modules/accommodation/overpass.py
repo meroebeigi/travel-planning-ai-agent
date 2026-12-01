@@ -30,14 +30,18 @@ class OverpassUnavailable(RuntimeError):
     """No endpoint supplied a complete result for this query."""
 
 
-def search_named_places(preferences: TripPreferences, selector: str) -> list[dict[str, Any]]:
+def search_named_places(preferences: TripPreferences, selector: str, scope=None) -> list[dict[str, Any]]:
     """Fetch named OSM features matching an application-defined tag selector."""
     city = preferences.destination.city
     country = preferences.destination.country
 
     bounds = CITY_BOUNDS.get((city.casefold(), country.casefold()))
 
-    if (city.casefold(), country.casefold()) == ("paris", "france"):
+    if scope is not None:
+        lat, lon, metres, _ = scope
+        query = (f"[out:json][timeout:{QUERY_TIMEOUT_SECONDS}];"
+                 f'nwr(around:{metres},{lat:.6f},{lon:.6f}){selector}["name"];out tags 50;')
+    elif (city.casefold(), country.casefold()) == ("paris", "france"):
         # Paris municipality, OSM relation 7444. Skip the country and city name scans.
         query = f'''[out:json][timeout:{QUERY_TIMEOUT_SECONDS}];area(3600007444)->.city;
 nwr(area.city){selector}["name"];out tags 50;'''

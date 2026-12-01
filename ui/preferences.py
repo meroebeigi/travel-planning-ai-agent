@@ -208,6 +208,7 @@ def search_locations(
 
             locations[location_id] = {
                 "city": item["name"],
+                "latitude": item.get("latitude"), "longitude": item.get("longitude"),
                 "country": item["country"],
                 "timezone": item["timezone"],
                 "label": ", ".join(part for part in parts if part),
@@ -812,12 +813,12 @@ def render_form():
                     with gr.Group() as hotel_search:
                         gr.Markdown("#### Find accommodation")
                         dropdown("hotel_types", "Accommodation types", ["hotel", "hostel", "apartment", "guesthouse", "other"], ["hotel"], True)
-                        text("area", "Preferred area · optional")
+                        text("area", "Neighborhood or landmark · optional (e.g. Union Station)")
                         with gr.Row():
                             text("nightly", "Maximum price per night for all rooms", "800")
                             number("rooms", "Rooms", 1, 1)
-                        gr.Markdown("Save your preferences, then search. Hotel suggestions appear here.")
-                        accommodation_status, accommodation_results, hotel_choice = build_accommodation_tab(saved)
+                        gr.Markdown("Search within 5 km of the city centre or 3 km of your preferred area. Save preferences before searching.")
+                        accommodation_status, accommodation_results, hotel_choice = build_accommodation_tab(saved, destination_data, destination)
                     booked.change(lambda b: (gr.update(visible=b), gr.update(visible=not b)), booked, [booked_group, hotel_search], queue=False)
                 stay_skipped = gr.Markdown("Select **Accommodation needed** to search for hotels or enter a reservation.", visible=False)
                 needed.change(lambda n: (gr.update(visible=n), gr.update(visible=not n)), needed, [stay_group, stay_skipped], queue=False)

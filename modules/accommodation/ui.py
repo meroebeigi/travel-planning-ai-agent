@@ -8,6 +8,8 @@ from urllib.parse import urlparse
 
 import gradio as gr
 
+import requests
+from modules.accommodation.area import hotel_scope
 from shared.models import TripPreferences
 from modules.accommodation.accommodation import recommend
 
@@ -122,7 +124,7 @@ def render_accommodations(result, preferences: TripPreferences) -> str:
     """
 
 
-def search_accommodations(saved_preferences):
+def search_accommodations(saved_preferences, location=None, wider=False):
     """Search accommodation using the saved shared trip preferences."""
 
     if not saved_preferences:
@@ -134,7 +136,8 @@ def search_accommodations(saved_preferences):
         if not preferences.accommodation.needed:
             return "Accommodation is not required for this trip.", "", {}
 
-        result = recommend(preferences)
+        scope = hotel_scope(preferences, location, wider) if not preferences.accommodation.already_booked else None
+        result = recommend(preferences, scope=scope)
 
         status = (
             "Accommodation search completed."
@@ -147,11 +150,17 @@ def search_accommodations(saved_preferences):
         elif result.status == "partial":
             status = "Search completed with limitations."
 
+        if scope:
+            status = f"Within {scope[2] // 1000} km of {scope[3]}. {status}"
         return status, render_accommodations(result, preferences), {
             "trip_id": preferences.trip_id,
             "hotels": {c.id: c.model_dump(mode="json") for c in result.recommendations},
         }
 
+    except ValueError as error:
+        return str(error), "", {}
+    except requests.RequestException:
+        return "Area lookup unavailable. Retry or clear the preferred area to search the city centre.", "", {}
     except Exception as error:
         logger.exception("Accommodation search failed")
         return (
@@ -160,7 +169,7 @@ def search_accommodations(saved_preferences):
         )
 
 
-def build_accommodation_tab(saved):
+def build_accommodation_tab(saved, locations, destination):
     """Build the accommodation search controls."""
 
     button = gr.Button(
@@ -190,7 +199,15 @@ def build_accommodation_tab(saved):
             return {}, gr.update(value="Select a property from the search results first.", visible=True)
         return {"trip_id": trip["trip_id"], "hotel": hotel}, gr.update(value=hotel["name"], visible=True)
 
-    button.click(search_accommodations, saved, [status, results, records])
+    widen = gr.Button("Widen search to 10 km")
+    def search(trip, places, key):
+        return search_accommodations(trip, (places or {}).get(str(key)))
+
+    def search_wider(trip, places, key):
+        return search_accommodations(trip, (places or {}).get(str(key)), wider=True)
+
+    button.click(search, [saved, locations, destination], [status, results, records])
+    widen.click(search_wider, [saved, locations, destination], [status, results, records])
     gr.on([records.change, saved.change], update_choices, [records, saved], [options, choose, selected, confirmation])
     choose.click(select_hotel, [options, records, saved], [selected, confirmation])
     return status, results, selected
