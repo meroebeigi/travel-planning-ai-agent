@@ -2,6 +2,8 @@
 import json
 import logging
 import os
+import time
+from functools import lru_cache
 import urllib.parse
 import urllib.request
 from typing import Any
@@ -11,9 +13,9 @@ from shared.models import TripPreferences
 logger = logging.getLogger(__name__)
 
 OVERPASS_ENDPOINTS = [
-    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
     "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ]
 
 CITY_BOUNDS = {
@@ -32,7 +34,11 @@ def search_named_places(preferences: TripPreferences, selector: str) -> list[dic
 
     bounds = CITY_BOUNDS.get((city.casefold(), country.casefold()))
 
-    if bounds:
+    if (city.casefold(), country.casefold()) == ("paris", "france"):
+        # Paris municipality, OSM relation 7444. Skip the country and city name scans.
+        query = f'''[out:json][timeout:10];area(3600007444)->.city;
+nwr(area.city){selector}["name"];out tags 50;'''
+    elif bounds:
         query = f"""[out:json][timeout:20];
 (
   nwr({bounds}){selector}["name"];
@@ -56,10 +62,21 @@ out tags 50;"""
 out tags 50;"""
 
     configured_endpoint = os.environ.get("OVERPASS_URL", "")
+    # Cache completed map queries across travelers. Prices and budgets are
+    # calculated separately on each search. Exceptions are never cached.
+    return _fetch_places(query, configured_endpoint, int(time.monotonic() // 900))
+
+
+@lru_cache(maxsize=128)
+def _fetch_places(query: str, configured_endpoint: str, cache_window: int) -> list[dict[str, Any]]:
+    deadline = time.monotonic() + 32
     endpoints = dict.fromkeys([configured_endpoint, *OVERPASS_ENDPOINTS])
     for endpoint in endpoints:
         if not endpoint.startswith("https://"):
             continue
+        remaining = deadline - time.monotonic()
+        if remaining < 1:
+            break
         try:
             req = urllib.request.Request(
                 endpoint,
@@ -69,7 +86,7 @@ out tags 50;"""
                     "Content-Type": "application/x-www-form-urlencoded",
                 },
             )
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with urllib.request.urlopen(req, timeout=min(remaining, 15)) as resp:
                 data = json.loads(resp.read().decode())
                 elements = data.get("elements")
                 if not data.get("remark") and isinstance(elements, list):
