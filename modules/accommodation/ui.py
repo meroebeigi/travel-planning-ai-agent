@@ -181,7 +181,6 @@ def build_accommodation_tab(saved, locations, destination):
     results = gr.HTML()
 
     records = gr.State({})
-    selected = gr.State({})
     options = gr.Radio(label="Hotel for your itinerary", choices=[], visible=False)
     choose = gr.Button("Choose hotel", visible=False, variant="primary")
     confirmation = gr.Textbox(label="Selected hotel", interactive=False, visible=False)
@@ -191,13 +190,13 @@ def build_accommodation_tab(saved, locations, destination):
         hotels = data.get("hotels", {}) if valid else {}
         return (gr.update(choices=[(hotel["name"], key) for key, hotel in hotels.items()],
                           value=None, visible=bool(hotels)),
-                gr.update(visible=bool(hotels)), {}, gr.update(value="", visible=False))
+                gr.update(visible=bool(hotels)), gr.update(value="", visible=False))
 
     def select_hotel(key, data, trip):
         hotel = data.get("hotels", {}).get(key) if data and trip and data.get("trip_id") == trip.get("trip_id") else None
         if not hotel:
-            return {}, gr.update(value="Select a property from the search results first.", visible=True)
-        return {"trip_id": trip["trip_id"], "hotel": hotel}, gr.update(value=hotel["name"], visible=True)
+            return gr.update(value="Select a property from the search results first.", visible=True)
+        return gr.update(value=hotel["name"], visible=True)
 
     widen = gr.Button("Widen search to 10 km")
     def search(trip, places, key):
@@ -208,9 +207,9 @@ def build_accommodation_tab(saved, locations, destination):
 
     button.click(search, [saved, locations, destination], [status, results, records])
     widen.click(search_wider, [saved, locations, destination], [status, results, records])
-    gr.on([records.change, saved.change], update_choices, [records, saved], [options, choose, selected, confirmation])
-    choose.click(select_hotel, [options, records, saved], [selected, confirmation])
-    return status, results, selected
+    gr.on([records.change, saved.change], update_choices, [records, saved], [options, choose, confirmation])
+    gr.on([options.input, choose.click], select_hotel, [options, records, saved], confirmation)
+    return status, results, options, records
 
 
 def stay_details(saved, hotel):

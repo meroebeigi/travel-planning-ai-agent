@@ -488,6 +488,10 @@ def run_itinerary_generation(
         state["downloads"] = export_meal_plan([*stay, *draft.splitlines()])
         yield "Meal itinerary ready.", stay_html + "<pre>" + escape(draft) + "</pre>", state
         return
+    if not selected and (hotel or saved_preferences["accommodation"].get("already_booked")):
+        state["downloads"] = export_meal_plan(stay)
+        yield "Stay itinerary ready.", stay_html, state
+        return
     if not selected:
         yield (
             "Please classify at least one activity before generating "
@@ -631,10 +635,14 @@ def bind_form(form, reset_outputs=()):
         *reset_outputs,
     ]
 
-    def save(*values):
+    def save(previous, *values):
         saved, payload, status = save_preferences(
             dict(zip(keys, values))
         )
+
+        if previous and saved and dict(saved, trip_id=previous["trip_id"]) == previous:
+            return (gr.skip(), *([gr.skip()] if json_outputs else []), status,
+                    *(gr.skip() for _ in reset_outputs))
 
         return (
             saved,
@@ -671,7 +679,7 @@ def bind_form(form, reset_outputs=()):
 
     form.save.click(
         save,
-        list(form.fields.values()),
+        [form.saved, *form.fields.values()],
         outputs,
     )
 
@@ -818,7 +826,7 @@ def render_form():
                             text("nightly", "Maximum price per night for all rooms", "800")
                             number("rooms", "Rooms", 1, 1)
                         gr.Markdown("Search within 5 km of the city centre or 3 km of your preferred area. Save preferences before searching.")
-                        accommodation_status, accommodation_results, hotel_choice = build_accommodation_tab(saved, destination_data, destination)
+                        accommodation_status, accommodation_results, hotel_choice, hotel_records = build_accommodation_tab(saved, destination_data, destination)
                     booked.change(lambda b: (gr.update(visible=b), gr.update(visible=not b)), booked, [booked_group, hotel_search], queue=False)
                 stay_skipped = gr.Markdown("Select **Accommodation needed** to search for hotels or enter a reservation.", visible=False)
                 needed.change(lambda n: (gr.update(visible=n), gr.update(visible=not n)), needed, [stay_group, stay_skipped], queue=False)
@@ -901,7 +909,8 @@ def render_form():
         ],
         outputs=[activity_status, activity_state],
         )
-        def generate_with_hotel(hotel, *inputs):
+        def generate_with_hotel(key, records, *inputs):
+            hotel = {"trip_id": (records or {}).get("trip_id"), "hotel": (records or {}).get("hotels", {}).get(key)}
             base_inputs, meal_choices = inputs[:-4], inputs[-4:]
             picks = [[key for key, rating in group.items() if rating != "Not this time"] for group in meal_choices]
             for message, markup, state in run_itinerary_generation(*base_inputs, *picks, selected_hotel=hotel):
@@ -911,7 +920,7 @@ def render_form():
         generate_button.click(
             fn=generate_with_hotel,
             inputs=[
-                hotel_choice,
+                hotel_choice, hotel_records,
                 saved,
                 destination_data,
                 destination,
