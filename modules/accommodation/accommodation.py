@@ -159,7 +159,6 @@ def search_live_accommodations(
         name = tags.get("name")
         if not name or name in seen_names:
             continue
-        seen_names.add(name)
 
         tourism = tags.get("tourism", "hotel")
         stars = None
@@ -189,6 +188,11 @@ def search_live_accommodations(
 
         if acc.max_price_per_night is not None and nightly_party_cost > acc.max_price_per_night:
             continue
+
+        stay_limit = preferences.budget.accommodation_limit
+        if stay_limit is not None and total_cost > stay_limit:
+            continue
+        seen_names.add(name)
 
         cand_id = f"osm-{el.get('type', 'node')}-{el.get('id', len(results) + 1)}"
 
@@ -271,14 +275,6 @@ def recommend(
     recommendations = search_live_accommodations(preferences, candidates=elements)
 
     if recommendations:
-        if preferences.budget.accommodation_limit is not None:
-            total_est = recommendations[0].estimated_party_cost
-            if total_est and total_est > preferences.budget.accommodation_limit:
-                warnings.append(
-                    f"Top recommendation exceeds target accommodation limit of "
-                    f"{preferences.budget.accommodation_limit} {currency}."
-                )
-
         return ModuleResult(
             agent="accommodation",
             status="ok",
@@ -287,9 +283,10 @@ def recommend(
         )
 
     if any(element.get("tags", {}).get("name") for element in elements):
-        message = (f"None of the returned properties fit the estimated nightly ceiling of "
-                   f"{accommodation.max_price_per_night} {currency} for all rooms. "
-                   "Try a higher nightly ceiling or another accommodation type.")
+        limits = f"nightly ceiling of {accommodation.max_price_per_night} {currency} for all rooms"
+        if preferences.budget.accommodation_limit is not None:
+            limits += f" and whole-stay ceiling of {preferences.budget.accommodation_limit} {currency}"
+        message = f"No returned property fits your {limits} at the estimated rates."
     else:
         message = (f"OpenStreetMap returned no named properties of the selected types "
                    f"in the search area for {preferences.destination.city}. Try another accommodation type.")
