@@ -21,6 +21,13 @@ The itinerary schedules meals and activities within the trip's arrival and depar
 
 ## Run locally
 
+Clone the project and open its directory.
+
+```powershell
+git clone https://github.com/meroebeigi/travel-planning-ai-agent.git
+cd travel-planning-ai-agent
+```
+
 Use Python 3.11 or later. From the project root in PowerShell, create the environment and install the app dependencies.
 
 ```powershell
@@ -29,7 +36,7 @@ python -m venv .venv
 if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
 ```
 
-Set the keys for the searches you want to run in your private `.env.local`. If your keys already live in another file, set `$env:TRAVEL_ENV_FILE` to its full path before starting the app.
+The standalone preferences form can be tried without provider credentials. For live searches in the full app, set the relevant keys in your private `.env.local`. If your keys already live in another file, set `$env:TRAVEL_ENV_FILE` to its full path before starting the app.
 
 | Setting | Used for |
 | --- | --- |
