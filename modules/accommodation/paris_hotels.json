@@ -1,0 +1,173 @@
+{
+  "retrieved": "2026-12-01",
+  "source": "https://api.openstreetmap.org/api/0.6/map.json?bbox=2.328%2C48.868%2C2.334%2C48.872",
+  "attribution": "© OpenStreetMap contributors, ODbL 1.0",
+  "elements": [
+    {
+      "type": "node",
+      "id": 274261929,
+      "tags": {
+        "name": "InterContinental Paris le Grand",
+        "tourism": "hotel",
+        "website": "https://parislegrand.intercontinental.com/fr/"
+      }
+    },
+    {
+      "type": "node",
+      "id": 306024613,
+      "tags": {
+        "name": "Hôtel États-Unis Opéra",
+        "tourism": "hotel"
+      }
+    },
+    {
+      "type": "node",
+      "id": 306025542,
+      "tags": {
+        "name": "Hôtel L'Horset Opéra",
+        "tourism": "hotel"
+      }
+    },
+    {
+      "type": "node",
+      "id": 308530497,
+      "tags": {
+        "name": "Hôtel Scribe",
+        "stars": "5",
+        "tourism": "hotel"
+      }
+    },
+    {
+      "type": "node",
+      "id": 689142924,
+      "tags": {
+        "name": "Hôtel France d'Antin",
+        "stars": "3",
+        "tourism": "hotel"
+      }
+    },
+    {
+      "type": "node",
+      "id": 1679237543,
+      "tags": {
+        "name": "Hôtel Westminster",
+        "tourism": "hotel"
+      }
+    },
+    {
+      "type": "node",
+      "id": 2952203555,
+      "tags": {
+        "contact:website": "https://www.hoteledouard7-paris.com/",
+        "name": "Hôtel Edouard 7",
+        "stars": "4",
+        "tourism": "hotel"
+      }
+    },
+    {
+      "type": "node",
+      "id": 4518004189,
+      "tags": {
+        "contact:website": "http://daunou-opera.com/",
+        "name": "Daunou Opéra",
+        "tourism": "hotel"
+      }
+    },
+    {
+      "type": "node",
+      "id": 9224552597,
+      "tags": {
+        "addr:city": "Paris",
+        "addr:housenumber": "27-29",
+        "addr:postcode": "75002",
+        "addr:street": "Boulevard des Capucines",
+        "name": "Kimpton St Honoré Paris",
+        "tourism": "hotel",
+        "website": "https://kimptonsthonoreparis.com/en/"
+      }
+    },
+    {
+      "type": "node",
+      "id": 9976678612,
+      "tags": {
+        "name": "Choiseul Opéra",
+        "tourism": "hotel"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10033070463,
+      "tags": {
+        "name": "Hôtel Indigo Paris - Opéra",
+        "tourism": "hotel",
+        "website": "https://www.ihg.com/hotelindigo/hotels/gb/en/paris/parin/hoteldetail"
+      }
+    },
+    {
+      "type": "node",
+      "id": 12606394474,
+      "tags": {
+        "name": "Mansart",
+        "tourism": "hotel"
+      }
+    },
+    {
+      "type": "way",
+      "id": 54730665,
+      "tags": {
+        "name": "Hôtel Volney Opéra",
+        "tourism": "hotel"
+      }
+    },
+    {
+      "type": "way",
+      "id": 54730687,
+      "tags": {
+        "name": "Hôtel Stendhal Paris Place Vendôme MGallery by Sofitel",
+        "tourism": "hotel"
+      }
+    },
+    {
+      "type": "way",
+      "id": 54730701,
+      "tags": {
+        "addr:city": "Paris",
+        "addr:housenumber": "5",
+        "addr:postcode": "75002",
+        "addr:street": "Rue de la Paix",
+        "name": "Park Hyatt Paris-Vendôme",
+        "stars": "5",
+        "tourism": "hotel",
+        "website": "https://www.hyatt.com/en-US/hotel/france/park-hyatt-paris-vendome/parph"
+      }
+    },
+    {
+      "type": "way",
+      "id": 69226491,
+      "tags": {
+        "name": "Hôtel Astra Opéra",
+        "stars": "4",
+        "tourism": "hotel"
+      }
+    },
+    {
+      "type": "way",
+      "id": 69226757,
+      "tags": {
+        "contact:website": "https://www.astotel.com/hotel/hotel-caumartin-opera/",
+        "name": "Hôtel Caumartin Opéra",
+        "stars": "3",
+        "tourism": "hotel"
+      }
+    },
+    {
+      "type": "relation",
+      "id": 1085386,
+      "tags": {
+        "name": "Maison Athénée",
+        "stars": "4",
+        "tourism": "hotel"
+      }
+    }
+  ]
+}

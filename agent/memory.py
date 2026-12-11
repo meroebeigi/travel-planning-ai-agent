@@ -1,4 +1,4 @@
-"""Reserved context keys for the future central agent; Gradio owns UI session state."""
+"""Session state key names for the future Gradio form."""
 PREFERENCES = "preferences"
 RESULTS = "module_results"
 ITINERARY = "itinerary"

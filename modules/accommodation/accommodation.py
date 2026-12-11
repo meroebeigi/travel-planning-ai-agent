@@ -1,9 +1,16 @@
 """Accommodation recommendations from OpenStreetMap."""
 
+import hashlib
+import json
+import logging
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from decimal import Decimal
 from typing import Any
 
-from modules.overpass import search_named_places
+from modules.accommodation.overpass import OverpassUnavailable, search_named_places
 from shared.models import (
     Candidate,
     ModuleResult,
@@ -25,10 +32,46 @@ def _get_osm_type_regex(types: list[str]) -> str:
     return "^(" + "|".join(osm_types) + ")$"
 
 
-def search_osm_accommodations(preferences: TripPreferences) -> list[dict[str, Any]]:
+def search_osm_accommodations(preferences: TripPreferences, scope=None) -> list[dict[str, Any]]:
     """Query live accommodation in destination city via OpenStreetMap Overpass API."""
     type_regex = _get_osm_type_regex(preferences.accommodation.types)
-    return search_named_places(preferences, f'["tourism"~"{type_regex}"]')
+    return search_named_places(preferences, f'["tourism"~"{type_regex}"]', scope)
+
+
+def _discover_properties(preferences, scope=None):
+    destination = preferences.destination
+    key = [destination.city.casefold(), destination.country.casefold(),
+           _get_osm_type_regex(sorted(preferences.accommodation.types))]
+    if scope:
+        key.extend(scope[:3])
+    digest = hashlib.sha256(json.dumps(key).encode()).hexdigest()
+    directory = Path(os.getenv("WANDER_HOTEL_CACHE") or Path.home() / ".cache" / "wander" / "hotels")
+    path = directory / (digest + ".json")
+    try:
+        elements = search_osm_accommodations(preferences, scope)
+    except OverpassUnavailable:
+        sources = [(path, f"Saved results for {destination.city}")]
+        if key[:2] == ["paris", "france"] and "hotel" in preferences.accommodation.types and (not scope or (not preferences.accommodation.preferred_area and abs(scope[0]-48.8566) < 0.005 and abs(scope[1]-2.3522) < 0.005)):
+            sources.append((Path(__file__).with_name("paris_hotels.json"), "Saved hotel sample for Paris, Opéra area"))
+        for source, label in sources:
+            try:
+                record = json.loads(source.read_text(encoding="utf-8"))
+                rows = record["elements"]
+                if isinstance(rows, list) and rows and all(isinstance(row, dict) and isinstance(row.get("tags"), dict) for row in rows):
+                    return rows, [f"{label}, retrieved {record['retrieved']}. Live lookup unavailable."]
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        raise
+
+    if elements:
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            with NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False) as tmp:
+                json.dump({"retrieved": datetime.now(timezone.utc).date().isoformat(), "elements": elements}, tmp)
+            os.replace(tmp.name, path)
+        except OSError as error:
+            logging.getLogger(__name__).warning("Could not save hotel results: %s", error)
+    return elements, []
 
 
 def _estimate_nightly_rate(
@@ -116,7 +159,6 @@ def search_live_accommodations(
         name = tags.get("name")
         if not name or name in seen_names:
             continue
-        seen_names.add(name)
 
         tourism = tags.get("tourism", "hotel")
         stars = None
@@ -146,6 +188,11 @@ def search_live_accommodations(
 
         if acc.max_price_per_night is not None and nightly_party_cost > acc.max_price_per_night:
             continue
+
+        stay_limit = preferences.budget.accommodation_limit
+        if stay_limit is not None and total_cost > stay_limit:
+            continue
+        seen_names.add(name)
 
         cand_id = f"osm-{el.get('type', 'node')}-{el.get('id', len(results) + 1)}"
 
@@ -181,6 +228,7 @@ def search_live_accommodations(
 def recommend(
     preferences: TripPreferences,
     candidates: list[dict[str, Any]] | None = None,
+    *, scope=None,
 ) -> ModuleResult:
     """Recommend accommodation using live search and traveler preferences."""
     accommodation = preferences.accommodation
@@ -217,18 +265,16 @@ def recommend(
         )
 
     # 3. Live accommodation search
-    recommendations = search_live_accommodations(preferences, candidates=candidates)
+    try:
+        elements, warnings = (candidates, []) if candidates is not None else _discover_properties(preferences, scope)
+    except OverpassUnavailable:
+        return ModuleResult(agent="accommodation", status="partial", warnings=[
+            "OpenStreetMap could not complete the hotel search. Retry with the same budget."
+        ])
+
+    recommendations = search_live_accommodations(preferences, candidates=elements)
 
     if recommendations:
-        warnings = []
-        if preferences.budget.accommodation_limit is not None:
-            total_est = recommendations[0].estimated_party_cost
-            if total_est and total_est > preferences.budget.accommodation_limit:
-                warnings.append(
-                    f"Top recommendation exceeds target accommodation limit of "
-                    f"{preferences.budget.accommodation_limit} {currency}."
-                )
-
         return ModuleResult(
             agent="accommodation",
             status="ok",
@@ -236,13 +282,12 @@ def recommend(
             warnings=warnings,
         )
 
-    # 4. Fallback if live search returned no matches or provider unavailable
-    return ModuleResult(
-        agent="accommodation",
-        status="partial",
-        recommendations=[],
-        warnings=[
-            f"No live accommodations found matching criteria in {preferences.destination.city}. "
-            "Please check provider connectivity or adjust nightly price budget."
-        ],
-    )
+    if any(element.get("tags", {}).get("name") for element in elements):
+        limits = f"nightly ceiling of {accommodation.max_price_per_night} {currency} for all rooms"
+        if preferences.budget.accommodation_limit is not None:
+            limits += f" and whole-stay ceiling of {preferences.budget.accommodation_limit} {currency}"
+        message = f"No returned property fits your {limits} at the estimated rates."
+    else:
+        message = (f"OpenStreetMap returned no named properties of the selected types "
+                   f"in the search area for {preferences.destination.city}. Try another accommodation type.")
+    return ModuleResult(agent="accommodation", status="ok", warnings=[*warnings, message])

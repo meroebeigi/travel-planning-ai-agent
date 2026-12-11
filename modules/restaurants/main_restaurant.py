@@ -37,7 +37,7 @@ from shared.models import Candidate, ModuleResult, TripPreferences, VenuePriceRa
 # ========================================================================
 
 FIELDS = ",".join("places." + name for name in (
-    "id", "displayName", "formattedAddress", "location", "types", "primaryType",
+    "id", "rating", "displayName", "formattedAddress", "location", "types", "primaryType",
     "googleMapsUri", "websiteUri", "businessStatus", "regularOpeningHours",
     "priceLevel", "priceRange", "servesBreakfast", "servesLunch", "servesDinner", "servesVegetarianFood", "attributions", "photos"))
 
@@ -87,7 +87,7 @@ def search_google(preferences, *, categories=("restaurant", "cafe", "bakery"), p
     rows = {}
     for category in categories:
         body = {"textQuery": f"{category} in {p.destination.city}, {p.destination.country}",
-                "includedType": category, "strictTypeFiltering": True,
+                "minRating": 4.0, "includedType": category, "strictTypeFiltering": True,
                 "pageSize": page_size, "languageCode": "en"}
         request = Request("https://places.googleapis.com/v1/places:searchText",
             data=json.dumps(body).encode(), headers={"Content-Type":"application/json",
@@ -108,13 +108,16 @@ def search_google(preferences, *, categories=("restaurant", "cafe", "bakery"), p
         for place in payload.get("places", []):
             if not place.get("id") or place.get("businessStatus") in ("CLOSED_PERMANENTLY", "CLOSED_TEMPORARILY"):
                 continue
+            rating = place.get("rating")
+            if not isinstance(rating, (int, float)) or not 4.0 < rating <= 5.0:
+                continue
             services = {meal: "yes" if place[field] else "no"
                         for meal, field in (("breakfast","servesBreakfast"),("lunch","servesLunch"),("dinner","servesDinner")) if field in place}
             types = place.get("types", [])
             kind = "bakery" if "bakery" in types else "cafe" if "cafe" in types else "restaurant"
             hours = place.get("regularOpeningHours", {})
             rows[place["id"]] = {
-                "id":"google-" + place["id"], "name":place.get("displayName", {}).get("text", "Unnamed place"),
+                "id":"google-" + place["id"], "google_rating":rating, "name":place.get("displayName", {}).get("text", "Unnamed place"),
                 "city":p.destination.city, "country":p.destination.country, "area":"",
                 "address":place.get("formattedAddress"), "coordinates":place.get("location"),
                 "cuisine":[t.removesuffix("_restaurant").replace("_", " ") for t in types if t.endswith("_restaurant") and t != "restaurant"],
@@ -146,6 +149,7 @@ def search_live(preferences):
 # ========================================================================
 
 class RestaurantCandidate(Candidate):
+    google_rating: float | None = None
     coordinates: dict[str, float] | None = None
     cuisine: list[str]
     dietary_options: list[str]
@@ -280,7 +284,7 @@ def recommend(preferences: TripPreferences | dict, *, candidates=None,
             "Open for proposed meal interval" if is_open else "",
         ]))
         ranked.append(RestaurantCandidate(
-            id=row["id"], name=row["name"], address=row.get("address"), coordinates=coords,
+            id=row["id"], name=row["name"], google_rating=row.get("google_rating"), address=row.get("address"), coordinates=coords,
             source_url=row.get("source_url"), estimated_party_cost=price, currency=p.budget.currency,
             explanation=reason, reason=reason, cuisine=row["cuisine"], dietary_options=row["dietary_options"],
             dietary_status=row.get("dietary_status","unverified"),
@@ -356,6 +360,7 @@ def group_meals(result, *, preferences=None, include_snacks=True, limit=5):
     if isinstance(preferences, dict):
         preferences = TripPreferences.model_validate(preferences)
     groups = {}
+    pools = {}
     for meal in MEALS:
         if meal == "snacks" and not include_snacks:
             continue
@@ -371,12 +376,31 @@ def group_meals(result, *, preferences=None, include_snacks=True, limit=5):
                               "budget_fit": budget_status, "budget_reason": budget_reason,
                               "party_size": preferences.travelers.adults + preferences.travelers.children if preferences else None,
                               "meal_suitability": status, "meal_reason": reason})
-        # Prefer explicit service tags, retain deterministic recommendation order within ties.
-        priority = {"in_range":0,"below_maximum":1,"cheaper":1,"overlap":2,"not_set":3,"unknown":4}
-        items.sort(key=lambda item: (priority[item["budget_fit"]], item["meal_suitability"] != "community_reported"))
-        groups[meal] = {"options": items[:limit],
-                        "message": "Confirm hours, menu, price and dietary requirements before visiting." if items else
+        groups[meal] = {"options": [], "message":
+                        "Confirm hours, menu, price and dietary requirements before visiting." if items else
                         "No matching live options found for this meal type. Try another area or confirm service directly."}
+        pools[meal] = items
+
+    # Give each meal a turn before filling the next position in every list.
+    appearances = {}
+    preferred_types = {"breakfast": {"bakery", "cafe"}, "lunch": {"cafe", "restaurant", "food_court"},
+                       "dinner": {"restaurant"}, "snacks": {"bakery", "cafe", "ice_cream"}}
+    budget_order = {"in_range": 0, "below_maximum": 1, "cheaper": 1, "overlap": 2, "not_set": 3, "unknown": 4}
+    for _ in range(limit):
+        for meal, pool in pools.items():
+            if not pool:
+                continue
+            def rank(item):
+                venue = item["restaurant"]
+                return (item["meal_suitability"] != "community_reported",
+                        budget_order[item["budget_fit"]],
+                        venue["venue_type"] not in preferred_types[meal],
+                        appearances.get(venue["id"], 0))
+            best = min(pool, key=rank)
+            pool.remove(best)
+            groups[meal]["options"].append(best)
+            venue_id = best["restaurant"]["id"]
+            appearances[venue_id] = appearances.get(venue_id, 0) + 1
     return groups
 
 

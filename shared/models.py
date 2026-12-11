@@ -37,13 +37,20 @@ class Trip(Model):
     departure_at: AwareDatetime
     arrival_location: str = Field(min_length=1)
     departure_location: str = Field(min_length=1)
-    arrival_mode: Literal["train", "bus", "car", "other"] = "train"
+    arrival_mode: Literal["flight", "train", "bus", "car", "other"] = "train"
+    departure_mode: Literal["flight", "train", "bus", "car", "other"] = "train"
     destination_travel_total_cost: Money | None = Field(default=None, ge=0)
     @model_validator(mode="after")
     def chronological(self):
         if self.departure_at.timestamp() <= self.arrival_at.timestamp():
             raise ValueError("Departure must follow arrival")
         return self
+
+class Flights(Model):
+    already_booked: bool | None = None
+    search_requested: bool = False
+    origin_city: str | None = None
+    booked_total_cost: Money | None = Field(default=None, ge=0)
 
 class Accommodation(Model):
     needed: bool = True
@@ -76,13 +83,14 @@ class Budget(Model):
     currency: Literal["DKK", "EUR", "USD", "GBP", "SEK", "NOK"] = "DKK"
     total: Money = Field(gt=0)
     includes_destination_travel: bool = False
+    flights_limit: Money | None = Field(default=None, ge=0)
     accommodation_limit: Money | None = Field(default=None, ge=0)
     food_limit: Money | None = Field(default=None, ge=0)
     activities_limit: Money | None = Field(default=None, ge=0)
     transportation_limit: Money | None = Field(default=None, ge=0)
     @model_validator(mode="after")
     def ceilings(self):
-        for key in ("accommodation_limit", "food_limit", "activities_limit", "transportation_limit"):
+        for key in ["accommodation_limit", "food_limit", "activities_limit", "transportation_limit"] + (["flights_limit"] if self.includes_destination_travel else []):
             value = getattr(self, key)
             if value is not None and value > self.total:
                 raise ValueError(f"{key} exceeds total budget")
@@ -143,6 +151,7 @@ class TripPreferences(Model):
     destination: Destination
     travelers: Travelers
     trip: Trip
+    flights: Flights = Field(default_factory=Flights)
     accommodation: Accommodation
     budget: Budget
     interests: Interests = Field(default_factory=Interests)
@@ -151,7 +160,18 @@ class TripPreferences(Model):
     notes: str = ""
     @model_validator(mode="after")
     def consistent(self):
-        t, a = self.trip, self.accommodation
+        f, t, a = self.flights, self.trip, self.accommodation
+        if f.search_requested:
+            raise ValueError("Flight search is outside the MVP")
+        if t.arrival_mode == "flight":
+            if f.already_booked is None:
+                raise ValueError("Specify whether flights are booked")
+            if t.destination_travel_total_cost is not None:
+                raise ValueError("Use flights.booked_total_cost for flight travel")
+        elif f != Flights():
+            raise ValueError("Clear flight inputs for non-flight arrivals")
+        if f.booked_total_cost is not None and not f.already_booked:
+            raise ValueError("Booked flight cost requires booked flights")
         zone = ZoneInfo(self.destination.timezone)
         for value in [t.arrival_at, t.departure_at]:
             if value.utcoffset() != value.astimezone(zone).utcoffset():

@@ -151,6 +151,11 @@ class ActivityData(BaseModel):
     category: str
     location: str | None = None
 
+    suggested_item_type: Literal[
+        "activity",
+        "meal",
+    ] = "activity"
+
     estimated_duration_hours: float | None = Field(
         default=None,
         gt=0,
@@ -235,6 +240,7 @@ class TripPreferences(BaseModel):
     departure_time: time | None = None
     departure_location: str | None = None
     arrival_mode: str | None = None
+    departure_mode: str | None = None
 
     # Travel costs
     travel_cost: float | None = Field(default=None, ge=0)
@@ -242,6 +248,8 @@ class TripPreferences(BaseModel):
 
     # Accommodation
     accommodation_needed: bool = False
+    accommodation_name: str | None = None
+    accommodation_address: str | None = None
     accommodation_booked: bool = False
     checkin_date: date | None = None
     checkout_date: date | None = None
@@ -374,6 +382,7 @@ class RestaurantOption(BaseModel):
 
     rating: float | None = Field(default=None, ge=0, le=5)
     opening_hours: str | None = None
+    weekly_hours: dict[str, list[list[str]]] | None = None
 
     latitude: float | None = None
     longitude: float | None = None
@@ -488,17 +497,7 @@ class ItineraryItem(BaseModel):
     # Used only for meal items.
     meal_details: MealDetails | None = None
 
-    # Estimated costs.
-    estimated_cost_per_person: float | None = Field(
-        default=None,
-        ge=0,
-    )
-    estimated_cost_total: float | None = Field(
-        default=None,
-        ge=0,
-    )
-    currency: str | None = None
-
+    
     # Transportation details.
     transport_mode: str | None = None
     transport_from: str | None = None
@@ -641,6 +640,20 @@ class DayPlan(BaseModel):
         ge=0,
     )
 
+    estimated_cost_total_minimum: float | None = Field(
+        default=None,
+        ge=0,
+    )
+
+    estimated_cost_total_maximum: float | None = Field(
+        default=None,
+        ge=0,
+    )
+
+    currency: str | None = None
+
+    activity_costs_incomplete: bool = False
+
     walking_minutes_total: int | None = Field(
         default=None,
         ge=0,
@@ -775,6 +788,9 @@ class ItineraryPlanningInput(BaseModel):
     # Activities rated by the user.
     # Each activity must have a preference value.
     activities: list[Activity] = Field(min_length=1)
+    morning_count: int = Field(default=1, ge=0, le=3)
+    afternoon_count: int = Field(default=1, ge=0, le=3)
+    selected_meals: dict[str, list[RestaurantOption]] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def validate_planning_input(self) -> ItineraryPlanningInput:

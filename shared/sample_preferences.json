@@ -19,6 +19,12 @@
     "arrival_mode": "train",
     "destination_travel_total_cost": null
   },
+  "flights": {
+    "already_booked": null,
+    "search_requested": false,
+    "origin_city": null,
+    "booked_total_cost": null
+  },
   "accommodation": {
     "needed": true,
     "already_booked": false,
@@ -40,6 +46,7 @@
     "currency": "DKK",
     "total": "6000",
     "includes_destination_travel": false,
+    "flights_limit": null,
     "accommodation_limit": null,
     "food_limit": "1600",
     "activities_limit": null,

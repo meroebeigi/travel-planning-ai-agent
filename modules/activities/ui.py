@@ -10,7 +10,7 @@ from typing import Any
 
 import gradio as gr
 
-from modules.activities.research import search_activities
+from modules.activities.integrated_research import search_activities
 from modules.activities.schemas import Preference
 
 
@@ -62,6 +62,8 @@ def discover_activities(
             for activity in activities
         ]
 
+       
+
         logger.info(
             "Discovered %d activities in %s",
             len(state["activities"]),
@@ -105,7 +107,7 @@ def update_preference(
     state["selected_activities"] = [
         {
             **activity,
-            "preference": preferences[activity["id"]],
+            "preference": preferences.get(activity["id"]),
         }
         for activity in state.get("activities", [])
         if preferences.get(activity["id"]) is not None
@@ -201,7 +203,7 @@ def _render_activity_card(
 def build_activities_tab(activity_state):
     """Build the activities and itinerary tabs."""
 
-    with gr.Tab("Activities"):
+    with gr.Tab("🏛️Activities"):
         status = gr.Markdown()
 
         @gr.render(inputs=[activity_state])
@@ -227,8 +229,10 @@ def build_activities_tab(activity_state):
             variant="primary",
         )
 
-    with gr.Tab("Itinerary"):
+    with gr.Tab("🗺️Itinerary"):
         itinerary_status = gr.Markdown()
         itinerary_html = gr.HTML()
+        pdf = gr.File(label='Download itinerary (PDF)', interactive=False, visible=False)
+        word = gr.File(label='Download itinerary (DOCX)', interactive=False, visible=False)
 
-    return status, generate_button, itinerary_status, itinerary_html
+    return status, generate_button, itinerary_status, itinerary_html, pdf, word

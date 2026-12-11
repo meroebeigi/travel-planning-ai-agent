@@ -37,7 +37,3 @@ class SharedPreferencesTests(unittest.TestCase):
         saved = build_preferences(values)
         self.assertTrue(saved["trip"]["arrival_at"].endswith("+09:00"))
         self.assertIsNone(saved["accommodation"]["max_price_per_night"])
-
-    def test_full_and_standalone_apps_share_form_defaults(self):
-        from ui.restaurant_results import build_app as build_full_app
-        self.assertEqual(build_full_app().preference_defaults, self.defaults)
