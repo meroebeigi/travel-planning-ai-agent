@@ -248,8 +248,6 @@ class TripPreferences(BaseModel):
 
     # Accommodation
     accommodation_needed: bool = False
-    accommodation_name: str | None = None
-    accommodation_address: str | None = None
     accommodation_booked: bool = False
     checkin_date: date | None = None
     checkout_date: date | None = None
@@ -365,6 +363,13 @@ class MealLocationStrategy(str, Enum):
     BETWEEN_ACTIVITIES = "between_activities"
     NEAR_ACCOMMODATION = "near_accommodation"
 
+class RestaurantPreference(str, Enum):
+    """A user's preference for a recommended restaurant."""
+
+    WANT_TO_VISIT = "Want to visit"
+    MAYBE = "Maybe"
+    NOT_INTERESTED = "Not interested"
+
 
 class RestaurantOption(BaseModel):
     """A real restaurant retrieved from a verifiable source."""
@@ -391,6 +396,16 @@ class RestaurantOption(BaseModel):
         ge=0,
     )
 
+
+class RecommendedRestaurant(BaseModel):
+    """A restaurant recommendation together with the user's preference."""
+
+    id: str
+    restaurant: RestaurantOption
+    preference: RestaurantPreference = RestaurantPreference.MAYBE
+    meal_services: list[
+        Literal["breakfast", "lunch", "dinner", "snack"]
+    ] = Field(default_factory=list)
 
 class MealDetails(BaseModel):
     """Meal planning information and restaurant selection."""
@@ -787,9 +802,10 @@ class ItineraryPlanningInput(BaseModel):
     # Activities rated by the user.
     # Each activity must have a preference value.
     activities: list[Activity] = Field(min_length=1)
-    morning_count: int = Field(default=1, ge=0, le=3)
-    afternoon_count: int = Field(default=1, ge=0, le=3)
-    selected_meals: dict[str, list[RestaurantOption]] = Field(default_factory=dict)
+
+    restaurants: list[RecommendedRestaurant] = Field(
+        default_factory=list
+    )
 
     @model_validator(mode="after")
     def validate_planning_input(self) -> ItineraryPlanningInput:

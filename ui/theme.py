@@ -19,5 +19,5 @@ CSS = """
 
 def launch_options(port=7860):
     return {"server_name": "127.0.0.1", "server_port": port,
-            "share": False, "run_history": False, "show_error": False,
+            "share": True, "run_history": False, "show_error": False,
             "css": CSS, "theme": gr.themes.Soft(primary_hue="teal", secondary_hue="orange")}

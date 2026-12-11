@@ -27,6 +27,9 @@ from modules.activities.ui import (
 from modules.activities.schemas import (
     Activity,
     ItineraryPlanningInput,
+    RecommendedRestaurant,
+    RestaurantOption,
+    RestaurantPreference,
     TripPreferences as ActivityTripPreferences,
 )
 from html import escape
@@ -263,9 +266,9 @@ def run_activity_discovery(
     )
 
     # Convert form values to the expected types.
-    preferences["traveling_with_kids"] = (
+    '''preferences["traveling_with_kids"] = (
         float(preferences["traveling_with_kids"] or 0) > 0
-    )
+    )'''
     preferences["things_to_avoid"] = entries(
         preferences["things_to_avoid"] or ""
     )
@@ -450,10 +453,147 @@ def build_activity_preferences(saved_preferences: dict[str, Any]):
     })
 
 
+def build_recommended_restaurants(
+    restaurant_state,
+    restaurant_records,
+    meal_picks,
+):
+    """Convert restaurant recommendations and user ratings into itinerary models."""
+
+    preference_mapping = {
+        "Absolutely!": RestaurantPreference.WANT_TO_VISIT,
+        "Sounds good": RestaurantPreference.WANT_TO_VISIT,
+        "Maybe": RestaurantPreference.MAYBE,
+        "Not this time": RestaurantPreference.NOT_INTERESTED,
+        "Want to visit": RestaurantPreference.WANT_TO_VISIT,
+        "Not interested": RestaurantPreference.NOT_INTERESTED,
+    }
+
+    def get_preference(value):
+        if isinstance(value, RestaurantPreference):
+            return value
+
+        return preference_mapping.get(
+            value,
+            RestaurantPreference.MAYBE,
+        )
+
+    # Collect the user's ratings, indexed by restaurant ID.
+    preferences_by_id = {}
+
+    for selections in meal_picks:
+        for restaurant_id, rating in (selections or {}).items():
+            preferences_by_id[str(restaurant_id)] = get_preference(rating)
+
+    # Collect meal suggestions and their associated meal types.
+    meal_venues = {}
+    meal_services_by_id = {}
+
+    for meal, group in (restaurant_records or {}).get("meals", {}).items():
+        meal_type = "snack" if meal == "snacks" else meal
+
+        for option in group.get("options", []):
+            venue = option.get("restaurant") or {}
+            restaurant_id = str(venue.get("id") or "")
+
+            if not restaurant_id:
+                continue
+
+            meal_venues[restaurant_id] = venue
+            meal_services_by_id.setdefault(
+                restaurant_id, set()
+            ).add(meal_type)
+
+    # Start with the general restaurant recommendations.
+    recommendations = (
+        (restaurant_state or {})
+        .get("restaurants", {})
+        .get("recommendations", [])
+    )
+
+    items_by_id = {}
+
+    for item in recommendations:
+        restaurant_id = str(item.get("id") or uuid4())
+        items_by_id[restaurant_id] = item
+
+    # Include meal suggestions that the user explicitly rated,
+    # even if they are absent from the general recommendations.
+    for restaurant_id, venue in meal_venues.items():
+        if restaurant_id in preferences_by_id:
+            items_by_id.setdefault(restaurant_id, venue)
+
+    recommended = []
+
+    for restaurant_id, item in items_by_id.items():
+        coordinates = item.get("coordinates") or {}
+
+        cuisine = item.get("cuisine") or []
+        if isinstance(cuisine, list):
+            cuisine = ", ".join(str(value) for value in cuisine)
+        else:
+            cuisine = str(cuisine)
+
+        opening_hours = item.get("opening_hours")
+        if isinstance(opening_hours, dict):
+            opening_hours = json.dumps(
+                opening_hours,
+                ensure_ascii=False,
+            )
+        elif opening_hours is not None:
+            opening_hours = str(opening_hours)
+
+        # Explicit UI ratings take priority over any existing preference.
+        preference = preferences_by_id.get(
+            restaurant_id,
+            get_preference(item.get("preference")),
+        )
+
+        restaurant = RestaurantOption(
+            name=item.get("name") or "Unnamed venue",
+            address=item.get("address") or "",
+            source_url=(
+                item.get("source_url")
+                or item.get("website")
+                or ""
+            ),
+            cuisine=cuisine or None,
+            currency=item.get("currency"),
+            rating=item.get("rating") or item.get("google_rating"),
+            opening_hours=opening_hours,
+            latitude=coordinates.get("latitude"),
+            longitude=coordinates.get("longitude"),
+        )
+
+        meal_services_data = item.get("meal_services") or {}
+
+        meal_services = {
+            meal
+            for meal, status in meal_services_data.items()
+            if str(status).strip().lower() == "yes"
+        }
+
+        meal_services.update(
+            meal_services_by_id.get(restaurant_id, set())
+        )
+
+        recommended.append(
+            RecommendedRestaurant(
+                id=restaurant_id,
+                restaurant=restaurant,
+                preference=preference,
+                meal_services=sorted(meal_services),
+            )
+        )
+
+    return recommended
+
+
 def run_itinerary_generation(
     saved_preferences,
     destination_data,
     destination_id,
+    restaurant_state,
     activity_state, restaurant_records=None, morning_count=1, afternoon_count=1, *meal_picks, selected_hotel=None,
 ):
     """Generate and render the itinerary."""
@@ -483,7 +623,14 @@ def run_itinerary_generation(
         return
     if not selected and restaurant_records and restaurant_records.get("trip_id") == saved_preferences["trip_id"] and any(meal_picks):
         from agent.meal_slot_fallback import build_itinerary
-        choices = {meal: {i: "Want to visit" for i in ids or []} for meal, ids in zip(MEALS, meal_picks)}
+        choices = {
+            meal: {
+                restaurant_id: "Want to visit"
+                for restaurant_id, rating in (selections or {}).items()
+                if rating != "Not this time"
+            }
+            for meal, selections in zip(MEALS, meal_picks)
+        }
         draft = build_itinerary(saved_preferences, restaurant_records, choices, [], "0", "0")
         state["downloads"] = export_meal_plan([*stay, *draft.splitlines()])
         yield "Meal itinerary ready.", stay_html + "<pre>" + escape(draft) + "</pre>", state
@@ -517,12 +664,26 @@ def run_itinerary_generation(
                      **(v.get("coordinates") or {})}
                     for option in venues for v in [option["restaurant"]] if v["id"] in (ids or [])
                 ]
+
+        valid_restaurant_records = (
+            restaurant_records
+            if restaurant_records
+            and restaurant_records.get("trip_id") == saved_preferences["trip_id"]
+            else {}
+        )
+
+        restaurants = build_recommended_restaurants(
+            restaurant_state,
+            valid_restaurant_records,
+            meal_picks,
+        )
+        
         planning_input = ItineraryPlanningInput(
-            selected_meals=selected_meals, morning_count=morning_count, afternoon_count=afternoon_count,
             destination=location["label"],
             timezone=location["timezone"],
             preferences=preferences,
             activities=activities,
+            restaurants=restaurants,
         )
 
         yield "Preparing your itinerary...", "", state
@@ -700,6 +861,10 @@ def render_form():
     with gr.Blocks(title="Wander · Shared travel preferences", analytics_enabled=False) as demo:
         saved = gr.State({})
         activity_state = gr.State(INITIAL_ACTIVITY_STATE.copy())
+        saved.change(
+            lambda: INITIAL_ACTIVITY_STATE.copy(),
+            outputs=activity_state,
+        )
         gr.HTML('<div class="hero"><div class="kicker">WANDER / TEAM PREFERENCES</div><h1>One trip. One shared format.</h1><p>Your starting point for accommodation, food and activities.</p></div>')
         gr.Markdown("Save your trip, choose restaurants and activities, then generate your itinerary.")
 
@@ -827,6 +992,10 @@ def render_form():
                             number("rooms", "Rooms", 1, 1)
                         gr.Markdown("Search within 5 km of the city centre or 3 km of your preferred area. Save preferences before searching.")
                         accommodation_status, accommodation_results, hotel_choice, hotel_records = build_accommodation_tab(saved, destination_data, destination)
+                    '''gr.Markdown("####Add your choice of Accomodation/Hotel name or address")
+                    preferred_area = gr.Textbox(
+                        label="Accomodation/Hotel namde or address ",
+                    )'''
                     booked.change(lambda b: (gr.update(visible=b), gr.update(visible=not b)), booked, [booked_group, hotel_search], queue=False)
                 stay_skipped = gr.Markdown("Select **Accommodation needed** to search for hotels or enter a reservation.", visible=False)
                 needed.change(lambda n: (gr.update(visible=n), gr.update(visible=not n)), needed, [stay_group, stay_skipped], queue=False)
@@ -849,7 +1018,9 @@ def render_form():
                 with gr.Accordion("Additional meal preferences", open=False):
                     text("meal_budget", "Legacy whole-party meal target · optional")
                     number("meals", "Meals per day", 3, 1, 5)
-                restaurant_status, restaurant_results, restaurant_records, meal_picks = build_restaurants_tab(saved)
+                restaurant_status, restaurant_results, restaurant_state, restaurant_records, meal_picks = (
+                    build_restaurants_tab(saved)
+                )
 
                 with gr.Row():
                     morning_count = gr.Radio([0, 1, 2, 3], value=1, label="Activities between breakfast and lunch")
@@ -909,13 +1080,46 @@ def render_form():
         ],
         outputs=[activity_status, activity_state],
         )
+
         def generate_with_hotel(key, records, *inputs):
-            hotel = {"trip_id": (records or {}).get("trip_id"), "hotel": (records or {}).get("hotels", {}).get(key)}
-            base_inputs, meal_choices = inputs[:-4], inputs[-4:]
-            picks = [[key for key, rating in group.items() if rating != "Not this time"] for group in meal_choices]
-            for message, markup, state in run_itinerary_generation(*base_inputs, *picks, selected_hotel=hotel):
+            (
+                saved_preferences,
+                destination_data,
+                destination_id,
+                restaurant_state,
+                activity_state,
+                restaurant_records,
+                morning_count,
+                afternoon_count,
+                *meal_choices,
+            ) = inputs
+
+            hotel = {
+                "trip_id": (records or {}).get("trip_id"),
+                "hotel": (records or {}).get("hotels", {}).get(key),
+            }
+
+            
+
+            for message, markup, state in run_itinerary_generation(
+                saved_preferences,
+                destination_data,
+                destination_id,
+                restaurant_state,
+                activity_state,
+                restaurant_records,
+                morning_count,
+                afternoon_count,
+                *meal_choices,
+                selected_hotel=hotel,
+            ):
                 files = state.get("downloads", (None, None))
-                yield message, markup, state, *(gr.update(value=f, visible=bool(f)) for f in files)
+                yield (
+                    message,
+                    markup,
+                    state,
+                    *(gr.update(value=f, visible=bool(f)) for f in files),
+                )
 
         generate_button.click(
             fn=generate_with_hotel,
@@ -924,6 +1128,7 @@ def render_form():
                 saved,
                 destination_data,
                 destination,
+                restaurant_state, 
                 activity_state, restaurant_records, morning_count, afternoon_count, *meal_picks,
             ],
             outputs=[

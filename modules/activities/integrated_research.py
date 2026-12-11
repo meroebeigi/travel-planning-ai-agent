@@ -11,7 +11,7 @@ class ResearchConfigurationError(RuntimeError):
     """The activity provider is missing its API key."""
 
 
-def search_activities(destination: str, preferences: dict, max_results: int = 5) -> list[Activity]:
+def search_activities(destination: str, preferences: dict, max_results: int = 15) -> list[Activity]:
     """Research real activities and retain entries with a URL from the search."""
     api_key = os.getenv("DEEPSEEK_API_KEY", "").strip()
     if not api_key:
@@ -22,7 +22,7 @@ def search_activities(destination: str, preferences: dict, max_results: int = 5)
         model=os.getenv("DEEPSEEK_MODEL") or "deepseek-flash",
         reasoning={"effort": "none"},
         tools=[{"type": "deepseek_web_search"}],
-        max_output_tokens=2500,
+        max_output_tokens=8000,
         instructions=(
             "You are a travel research assistant. Use web search to find real tourist and leisure "
             "activities for the destination. Prioritize the travel dates, interests, and accessibility needs. "
@@ -51,6 +51,14 @@ def search_activities(destination: str, preferences: dict, max_results: int = 5)
     if content.startswith("```") and content.endswith("```"):
         content = content.partition("\n")[2].removesuffix("```").strip()
     extracted = ActivityExtraction.model_validate_json(content)
+
+    if extracted.activities:
+        print("\n--- Example extracted activity ---")
+        print(extracted.activities[0].model_dump_json(indent=2))
+        print(extracted.activities[1].model_dump_json(indent=2))
+        print(extracted.activities[2].model_dump_json(indent=2))
+        print(extracted.activities[3].model_dump_json(indent=2))
+        print(extracted.activities[4].model_dump_json(indent=2))
     return [
         Activity.model_validate(item.model_dump())
         for item in extracted.activities

@@ -24,7 +24,7 @@ from langchain_azure_ai.tools.builtin import WebSearchTool
 from azure.identity import DefaultAzureCredential, get_bearer_token_provider
 from langchain_core.messages import SystemMessage, HumanMessage
 
-from .schemas import Activity, ActivityData, ActivityEnrichmentResult, ActivityExtraction
+from .schemas import Activity, ActivityData, ActivityEnrichmentData, ActivityEnrichmentResult, ActivityExtraction
 
 
 
@@ -48,6 +48,186 @@ IMAGE_EXTENSIONS = {
 
 class ResearchConfigurationError(RuntimeError):
     """Raised when required search or Azure OpenAI settings are missing."""
+
+
+def _deepseek_web_research(system_prompt: str, user_prompt: str) -> str:
+    """Research using DeepSeek's server-side web search and URL-reading tools."""
+    api_key = os.getenv("DEEPSEEK_API_KEY")
+    if not api_key:
+        raise ResearchConfigurationError("DEEPSEEK_API_KEY is required for web research.")
+
+    response = requests.post(
+        "https://api.deepseek.com/chat/completions",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": "deepseek-flash",
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": 0,
+            "thinking": {"type": "enabled"},
+            "tools": [
+                {"type": "deepseek_web_search"},
+                {"type": "deepseek_read_url"},
+            ],
+        },
+        timeout=(10, 120),
+    )
+    response.raise_for_status()
+    payload = response.json()
+
+    if not isinstance(payload, dict):
+        raise TypeError("DeepSeek web research returned an invalid response.")
+    if payload.get("error"):
+        raise RuntimeError(f"DeepSeek web research failed: {payload['error']}")
+
+    choices = payload.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        raise ValueError("DeepSeek web research returned no completion choices.")
+
+    choice = choices[0]
+    if choice.get("finish_reason") == "length":
+        raise RuntimeError(
+            "DeepSeek web research was truncated at the output limit; "
+            "reduce the requested result count or increase the model output limit."
+        )
+
+    message = choice.get("message")
+    if not isinstance(message, dict):
+        raise TypeError("DeepSeek web research returned no assistant message.")
+
+    print("\n========== RESEARCH TRACE ==========")
+    
+    search_performed = False
+    search_count = 0
+    sources_found = {}
+
+    server_tool_calls = message.get("server_tool_calls", [])
+
+    if isinstance(server_tool_calls, list):
+        for step in server_tool_calls:
+            if not isinstance(step, dict):
+                continue
+
+            calls = step.get("calls", [])
+
+            if not isinstance(calls, list):
+                continue
+
+            for call in calls:
+                if not isinstance(call, dict):
+                    continue
+
+                if call.get("type") != "deepseek_web_search":
+                    continue
+
+                action = call.get("action", {})
+
+                if (
+                    call.get("status") == "completed"
+                    and isinstance(action, dict)
+                    and action.get("type") == "search"
+                ):
+                    search_performed = True
+                    search_count += 1
+
+                    for source in call.get("sources", []):
+                        if not isinstance(source, dict):
+                            continue
+
+                        url = source.get("url")
+
+                        if isinstance(url, str) and url.startswith(("https://", "http://")):
+                            sources_found[url] = source
+
+    if not search_performed:
+        raise RuntimeError(
+            "DeepSeek did not return completed web search results."
+        )
+
+    print("\n========== ONLINE SEARCH TRACE ==========")
+    print(f"Search executed: {search_performed}")
+    print(f"Completed search calls: {search_count}")
+    print(f"Unique sources returned: {len(sources_found)}")
+
+    for source in sources_found.values():
+        print(f"Source: {source.get('title')} | {source.get('url')}")
+
+    print("==========================================")
+
+    for source in sources_found.values():
+        logger.info(
+            "Source: %s | %s",
+            source.get("title"),
+            source.get("url"),
+        )
+
+    logger.info("==========================================")
+
+    server_tool_calls = message.get("server_tool_calls", [])
+    if isinstance(server_tool_calls, list):
+        for step in server_tool_calls:
+            if not isinstance(step, dict):
+                continue
+            calls = step.get("calls", [])
+            if not isinstance(calls, list):
+                continue
+            for call in calls:
+                if not isinstance(call, dict) or call.get("type") != "deepseek_web_search":
+                    continue
+                action = call.get("action")
+                if (
+                    call.get("status") == "completed"
+                    and isinstance(action, dict)
+                    and action.get("type") == "search"
+                ):
+                    search_performed = True
+                    break
+            if search_performed:
+                break
+
+    if not search_performed:
+        raise RuntimeError("DeepSeek did not return completed web search results.")
+
+    content = message.get("content")
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("DeepSeek web research returned no textual results.")
+
+    citations_by_end: dict[int, list[str]] = {}
+    annotations = message.get("annotations", [])
+    if isinstance(annotations, list):
+        for annotation in annotations:
+            if not isinstance(annotation, dict) or annotation.get("type") != "url_citation":
+                continue
+            citation = annotation.get("url_citation")
+            if not isinstance(citation, dict):
+                continue
+            url = citation.get("url")
+            start_index = annotation.get("start_index")
+            end_index = annotation.get("end_index")
+            if (
+                not isinstance(url, str)
+                or not url.startswith(("https://", "http://"))
+                or not isinstance(start_index, int)
+                or not isinstance(end_index, int)
+                or not 0 <= start_index <= end_index <= len(content)
+            ):
+                continue
+
+            title = citation.get("title")
+            label = title if isinstance(title, str) and title else url
+            citation_note = f" [Source: {label} ({url})]"
+            citations_by_end.setdefault(end_index, []).append(citation_note)
+
+    for end_index in sorted(citations_by_end, reverse=True):
+        notes = "".join(dict.fromkeys(citations_by_end[end_index]))
+        content = content[:end_index] + notes + content[end_index:]
+
+    return content
 
 
 def _as_url_list(images: list[Any]) -> list[str]:
@@ -307,64 +487,61 @@ def enriched_activity(
     if not activities:
         return []
 
-    research_model = model.bind_tools([WebSearchTool()])
-
     activity_list = "\n".join(
-        f"- ID: {activity.id} | Name: {activity.name}"
-        for activity in activities
-    )
-
+            f"- ID: {activity.id} | Name: {activity.name}"
+            for activity in activities
+        )
+    
     research_prompt = """
-    You are an experienced travel researcher.
+        You are an experienced travel researcher.
+    
+        Research ALL the activities provided.
+    
+        Instructions:
+        - Use reliable sources whenever available.
+        - Prefer official attraction websites.
+        - Never invent missing information.
+        - Distinguish estimated values from verified facts.
+        - Ensure information refers to the exact attraction.
+        - Keep information about each attraction separate.
+        - Do not omit any requested activity.
+    
+        Investigate:
+        - Location and address
+        - Estimated duration
+        - Estimated price per person and currency
+        - Latitude and longitude
+        - Opening hours for each weekday
+        - Booking requirements
+        - Source URL
+    
+        For prices:
+        - Extract numeric values or ranges.
+        - Use ISO 4217 currency codes.
+        - Never assume a currency.
+    
+        For unavailable information, state None.
+        Be conservative with estimated prices and durations.
+        """
+    
+    
+    research_text = _deepseek_web_research(
+        research_prompt,
+        f"""
+        Destination: {destination}
 
-    Research ALL the activities provided.
+        Research these activities individually:
 
-    Instructions:
-    - Use reliable sources whenever available.
-    - Prefer official attraction websites.
-    - Never invent missing information.
-    - Distinguish estimated values from verified facts.
-    - Ensure information refers to the exact attraction.
-    - Keep information about each attraction separate.
-    - Do not omit any requested activity.
+        {activity_list}
 
-    Investigate:
-    - Location and address
-    - Estimated duration
-    - Estimated price per person and currency
-    - Latitude and longitude
-    - Opening hours for each weekday
-    - Booking requirements
-    - Source URL
-
-    For prices:
-    - Extract numeric values or ranges.
-    - Use ISO 4217 currency codes.
-    - Never assume a currency.
-
-    For unavailable information, state None.
-    Be conservative with estimated prices and durations.
-    """
-
-    research_result = research_model.invoke([
-        SystemMessage(content=research_prompt),
-        HumanMessage(content=f"""
-            Destination: {destination}
-
-            Research these activities individually:
-
-            {activity_list}
-
-            Clearly associate every finding with its activity ID.
-        """),
-    ])
-
-    research_text = "\n\n".join(
-        block["text"]
-        for block in research_result.content
-        if block.get("type") == "text" and block.get("text")
+        Clearly associate every finding with its activity ID.
+        """,
     )
 
+    
+    
+
+    
     if not research_text:
         raise ValueError("Research returned no textual results.")
 
@@ -511,7 +688,7 @@ def search_activities(
     if not destination:
         raise ValueError("Please enter a destination city.")
 
-   
+
     model = ChatOpenAI(
         base_url="https://api.deepseek.com",
         api_key=os.environ["DEEPSEEK_API_KEY"],
@@ -528,6 +705,8 @@ def search_activities(
             }
         },
     )
+
+    
 
   
     system_prompt = f"""
@@ -597,35 +776,26 @@ def search_activities(
     """
 
     
-    research_model = model.bind_tools([WebSearchTool()])
-
+    
     print("destination")
     print(destination)
     print("json.dumps(preferences, indent=2, ensure_ascii=False)")
     print(json.dumps(preferences, indent=2, ensure_ascii=False))
 
-    messages = [
-        SystemMessage(content=system_prompt),
-        HumanMessage(content=f"""
-            f"Research activities in: {destination}\n\n"
-            f"Preferences and personal travel information:\n"
-            f"{json.dumps(preferences, indent=2, ensure_ascii=False)}"
-        """)
-    ]
+    research_result = _deepseek_web_research(
+            system_prompt,
+            f"""Research activities in: {destination}
+
+            Preferences and personal travel information:
+            {json.dumps(preferences, indent=2, ensure_ascii=False)}""",
+    )
 
     
-    research_result = research_model.invoke(messages)
+    
+    logger.info("Extracted research_text length: %s", len(research_result))
+    logger.info("Extracted research_text preview: %r", research_result[:3000])
 
-    # Keep only the actual research text, excluding reasoning and tool blocks.
-    research_text = "\n\n".join(
-        block.get("text", "")
-        for block in research_result.content
-        if block.get("type") == "text" and block.get("text")
-    )
-    logger.info("Extracted research_text length: %s", len(research_text))
-    logger.info("Extracted research_text preview: %r", research_text[:3000])
-
-    research_batches = split_text_into_batches(research_text)
+    research_batches = split_text_into_batches(research_result)
 
     
     extraction_model = model.with_structured_output(
@@ -734,7 +904,14 @@ def search_activities(
         enriched_activities.append(enriched_activity)'''
 
     print("activities.activities")
-    print(activities.activities)
+    if activities.activities:
+        print("\n--- Example extracted activity ---")
+        print(activities.activities[0].model_dump_json(indent=2))
+        print(activities.activities[1].model_dump_json(indent=2))
+        print(activities.activities[2].model_dump_json(indent=2))
+        print(activities.activities[3].model_dump_json(indent=2))
+        print(activities.activities[4].model_dump_json(indent=2))
+    #print(activities.activities)
     return activities.activities #enriched_activities
 
 

@@ -1,7 +1,9 @@
+
 """Gradio UI for restaurant and meal recommendations."""
 
 from html import escape
 from urllib.parse import quote, urlparse
+from uuid import uuid4
 
 import gradio as gr
 
@@ -64,6 +66,7 @@ def _price_range(restaurant):
 
 def _opening_hours(restaurant):
     raw = restaurant.get("opening_hours_raw")
+
     if raw:
         return escape(str(raw))
 
@@ -89,12 +92,17 @@ def _opening_hours(restaurant):
         )
         lines.append(f"{day}: {formatted}")
 
-    return "<br>".join(escape(line) for line in lines) or "Opening hours unavailable"
+    return (
+        "<br>".join(escape(line) for line in lines)
+        or "Opening hours unavailable"
+    )
 
 
 def _restaurant_card(restaurant, *, reason=None, meal_info=None):
     name = escape(str(restaurant.get("name") or "Unnamed venue"))
-    address = escape(str(restaurant.get("address") or "Address unavailable"))
+    address = escape(
+        str(restaurant.get("address") or "Address unavailable")
+    )
     cuisine = restaurant.get("cuisine") or []
     dietary = restaurant.get("dietary_options") or []
     confirmations = restaurant.get("confirmation_required") or []
@@ -143,8 +151,10 @@ def _restaurant_card(restaurant, *, reason=None, meal_info=None):
         f'<span class="restaurant-tag">{escape(str(value))}</span>'
         for value in cuisine
     ]
+
     tags.extend(
-        f'<span class="restaurant-tag dietary">{escape(str(value))}</span>'
+        f'<span class="restaurant-tag dietary">'
+        f'{escape(str(value))}</span>'
         for value in dietary
     )
 
@@ -163,7 +173,6 @@ def _restaurant_card(restaurant, *, reason=None, meal_info=None):
 
             <strong>Budget fit:</strong>
             {escape(str(meal_info.get("budget_fit", "Unknown")))}
-
         </div>
         """
 
@@ -174,6 +183,7 @@ def _restaurant_card(restaurant, *, reason=None, meal_info=None):
             f"<li>{escape(str(item))}</li>"
             for item in confirmations
         )
+
         confirmation_html = f"""
         <div class="restaurant-warning">
             <strong>Needs confirmation</strong>
@@ -182,14 +192,22 @@ def _restaurant_card(restaurant, *, reason=None, meal_info=None):
         """
 
     distance = restaurant.get("distance_km")
+
     distance_html = (
-        f'<span>{distance:.2f} km away (straight-line distance)</span>'
+        f'<span>{distance:.2f} km away '
+        '(straight-line distance)</span>'
         if isinstance(distance, (int, float))
         else ""
     )
 
     google_rating = restaurant.get("google_rating")
-    rating_html = f"<p>★ {google_rating:.1f}/5 on Google Maps</p>" if google_rating is not None else ""
+
+    rating_html = (
+        f"<p>★ {google_rating:.1f}/5 on Google Maps</p>"
+        if google_rating is not None
+        else ""
+    )
+
     return f"""
     <article class="restaurant-card">
         <div class="restaurant-card-header">
@@ -222,7 +240,9 @@ def _restaurant_card(restaurant, *, reason=None, meal_info=None):
             <p><strong>Allergy information:</strong>
                 {escape(str(restaurant.get("allergy_status") or "Unknown"))}
             </p>
-            <p><strong>Distance:</strong> {distance_html or "Unavailable"}</p>
+            <p><strong>Distance:</strong>
+                {distance_html or "Unavailable"}
+            </p>
         </div>
 
         <details class="restaurant-hours">
@@ -246,7 +266,6 @@ def render_restaurant_results(data):
     meals = data.get("meals") or {}
     sections = []
 
-    # Meal categories
     meal_titles = {
         "breakfast": "Breakfast",
         "lunch": "Lunch",
@@ -281,12 +300,12 @@ def render_restaurant_results(data):
                 <h2>{title}</h2>
                 <p class="restaurant-section-description">{message}</p>
                 {"".join(cards) if cards else
-                 '<p class="restaurant-empty">No suggestions in this category.</p>'}
+                 '<p class="restaurant-empty">'
+                 'No suggestions in this category.</p>'}
             </section>
             """
         )
 
-    # Discovery warnings
     warnings = restaurants_data.get("warnings") or []
 
     if warnings:
@@ -323,15 +342,14 @@ def render_restaurant_results(data):
 
 
 def search_restaurants(saved, include_snacks):
-    """Run restaurant discovery and render its recommendations."""
-
     if not saved:
-        return "Save your trip preferences before searching.", "", {}
+        return "Save your trip preferences before searching.", None, {}
 
     try:
         data = recommend_with_reasoning(
             saved,
-            include_snacks=include_snacks, include_photos=False,
+            include_snacks=include_snacks,
+            include_photos=False,
         )
 
         restaurants = data.get("restaurants") or {}
@@ -349,19 +367,32 @@ def search_restaurants(saved, include_snacks):
         ai_status = (data.get("ai") or {}).get("status")
 
         if ai_status == "error":
-            message += " AI selection is unavailable; meal suggestions are still shown."
+            message += (
+                " AI selection is unavailable; "
+                "meal suggestions are still shown."
+            )
 
-        return message, render_restaurant_results(data), dict(trip_id=saved['trip_id'], meals=data.get('meals', {}))
+        records = {
+            "trip_id": saved["trip_id"],
+            "meals": data.get("meals", {}),
+        }
+
+        return message, data, records
 
     except Exception:
         return (
-            "Restaurant search failed. Check the provider configuration and logs.",
-            "", {},
+            "Restaurant search failed. "
+            "Check the provider configuration and logs.",
+            None,
+            {},
         )
 
 
 def build_restaurants_tab(saved):
     """Create the restaurant recommendations tab."""
+
+    restaurant_state = gr.State(None)
+    records = gr.State({})
 
     gr.Markdown(
         "Discover restaurants, cafés and meal suggestions "
@@ -379,44 +410,93 @@ def build_restaurants_tab(saved):
     )
 
     status = gr.Markdown()
-    records = gr.State({})
+
     meals = ("breakfast", "lunch", "dinner", "snacks")
     picks = [gr.State({}) for _ in meals]
 
     def render_group(meal, selection):
+
         @gr.render(inputs=records)
         def cards(data):
-            if not data:
+            if not data or not data.get("search_id"):
                 return
+
             group = data.get("meals", {}).get(meal, {})
+
             for option in group.get("options", []):
                 venue = option["restaurant"]
                 key = (data["search_id"], meal, venue["id"])
+
                 with gr.Group(key=key):
-                    gr.HTML(_restaurant_card(venue, meal_info=option))
-                    rating = gr.Radio(
-                        ["Absolutely!", "Sounds good", "Maybe", "Not this time"],
-                        label=f'{venue["name"]} · {meal} preference',
-                        interactive=True, key=(*key, "rating"),
+                    gr.HTML(
+                        _restaurant_card(venue, meal_info=option)
                     )
+
+                    rating = gr.Radio(
+                        [
+                            "Absolutely!",
+                            "Sounds good",
+                            "Maybe",
+                            "Not this time",
+                        ],
+                        label=f'{venue["name"]} · {meal} preference',
+                        interactive=True,
+                        key=(*key, "rating"),
+                    )
+
                     def choose(current, value, venue_id=venue["id"]):
-                        return {**current, venue_id: value}
-                    rating.input(choose, [selection, rating], selection)
+                        return {
+                            **(current or {}),
+                            venue_id: value,
+                        }
+
+                    rating.input(
+                        choose,
+                        [selection, rating],
+                        selection,
+                    )
+
             if not group.get("options"):
-                gr.Markdown(group.get("message") or "No suggestions for this meal.")
+                gr.Markdown(
+                    group.get("message")
+                    or "No suggestions for this meal."
+                )
 
     with gr.Tabs():
         for meal, selection in zip(meals, picks):
-            with gr.Tab("Coffee & snacks" if meal == "snacks" else meal.title()):
+            with gr.Tab(
+                "Coffee & snacks" if meal == "snacks" else meal.title()
+            ):
                 render_group(meal, selection)
 
     def search(trip, snacks):
-        from uuid import uuid4
-        message, _, data = search_restaurants(trip, snacks)
-        if data:
-            data["search_id"] = uuid4().hex
-        return message, data, *({} for _ in meals)
+        message, restaurant_data, records_data = search_restaurants(
+            trip,
+            snacks,
+        )
 
-    saved.change(lambda: ({}, {}, {}, {}, {}), outputs=[records, *picks])
-    search_button.click(search, [saved, include_snacks], [status, records, *picks])
-    return status, status, records, picks
+        if restaurant_data and records_data:
+            search_id = uuid4().hex
+
+            restaurant_data["search_id"] = search_id
+            records_data["search_id"] = search_id
+
+        return (
+            message,
+            restaurant_data,
+            records_data,
+            *({} for _ in meals),
+        )
+
+    saved.change(
+        lambda: (None, {}, {}, {}, {}, {}),
+        outputs=[restaurant_state, records, *picks],
+    )
+
+    search_button.click(
+        search,
+        [saved, include_snacks],
+        [status, restaurant_state, records, *picks],
+    )
+
+    return status, None, restaurant_state, records, picks
