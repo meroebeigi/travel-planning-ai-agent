@@ -382,6 +382,7 @@ class RestaurantOption(BaseModel):
 
     rating: float | None = Field(default=None, ge=0, le=5)
     opening_hours: str | None = None
+    weekly_hours: dict[str, list[list[str]]] | None = None
 
     latitude: float | None = None
     longitude: float | None = None

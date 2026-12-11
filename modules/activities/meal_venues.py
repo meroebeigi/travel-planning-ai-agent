@@ -1,7 +1,7 @@
-from datetime import time
+from datetime import datetime, time
 
 from modules.activities.schemas import ItineraryItem, MealDetails
-from modules.restaurants.main_restaurant import distance
+from modules.restaurants.main_restaurant import distance, open_for_meal
 
 
 def minutes(value):
@@ -55,9 +55,12 @@ def assign_meal_venues(itinerary, planning_input):
             anchor = activities[stop.activity_id]
             if anchor.latitude is None or anchor.longitude is None:
                 continue
+            start = datetime.combine(day.date, item.start_time)
+            duration = minutes(item.end_time) - minutes(item.start_time)
             nearby = [(distance((anchor.latitude, anchor.longitude),
                                 {"latitude": v.latitude, "longitude": v.longitude}), v)
-                      for v in options if v.latitude is not None and v.longitude is not None]
+                      for v in options if v.latitude is not None and v.longitude is not None
+                      and open_for_meal(v.weekly_hours, start, duration) is not False]
             if nearby:
                 km, venue = min(nearby, key=lambda pair: pair[0])
                 if km <= 3:
@@ -66,4 +69,7 @@ def assign_meal_venues(itinerary, planning_input):
                     options.remove(venue)
     for kind, venues in remaining.items():
         for venue in venues:
-            itinerary.warnings.append(f"Unscheduled {kind} pick: {venue.name}. No matching slot with a verified stop within 3 km.")
+            itinerary.warnings.append(
+                f"Unscheduled {kind} pick: {venue.name}. No matching slot within 3 km "
+                "of a verified stop and compatible with the venue's known hours."
+            )

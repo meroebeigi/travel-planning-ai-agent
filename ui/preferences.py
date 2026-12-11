@@ -514,6 +514,9 @@ def run_itinerary_generation(
                 venues = restaurant_records["meals"].get(meal, {}).get("options", [])
                 selected_meals["snack" if meal == "snacks" else meal] = [
                     {"name": v["name"], "address": v.get("address") or "", "source_url": v.get("source_url") or "",
+                     "weekly_hours": v.get("opening_hours"), "opening_hours": v.get("opening_hours_raw"),
+                     "rating": v.get("rating"), "estimated_price_per_person": v.get("estimated_meal_price"),
+                     "currency": v.get("currency"),
                      **(v.get("coordinates") or {})}
                     for option in venues for v in [option["restaurant"]] if v["id"] in (ids or [])
                 ]
