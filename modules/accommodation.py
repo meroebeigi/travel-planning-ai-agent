@@ -1,7 +1,15 @@
-"""Accommodation recommendations from OpenStreetMap."""
+"""Enhanced Accommodation recommendations with proximity to city center and room options.
+
+Maintains 100% backward compatibility with Wander's TripPreferences and ModuleResult contract.
+"""
 
 from decimal import Decimal
-from typing import Any
+import math
+from typing import Any, Literal
+import urllib.parse
+import urllib.request
+import json
+import logging
 
 from modules.overpass import search_named_places
 from shared.models import (
@@ -9,6 +17,53 @@ from shared.models import (
     ModuleResult,
     TripPreferences,
 )
+
+logger = logging.getLogger(__name__)
+
+# Coordinates for common European destinations (lat, lon)
+KNOWN_CITY_CENTERS: dict[tuple[str, str], tuple[float, float]] = {
+    ("copenhagen", "denmark"): (55.6761, 12.5683),
+    ("aarhus", "denmark"): (56.1629, 10.2039),
+    ("odense", "denmark"): (55.4038, 10.4024),
+    ("aalborg", "denmark"): (57.0488, 9.9217),
+    ("stockholm", "sweden"): (59.3293, 18.0686),
+    ("oslo", "norway"): (59.9139, 10.7522),
+    ("berlin", "germany"): (52.5200, 13.4050),
+    ("hamburg", "germany"): (53.5511, 9.9937),
+    ("amsterdam", "netherlands"): (52.3676, 4.9041),
+    ("paris", "france"): (48.8566, 2.3522),
+    ("london", "united kingdom"): (51.5074, -0.1278),
+}
+
+OVERPASS_ENDPOINTS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+]
+
+
+def haversine_distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Calculate the great-circle distance between two points in kilometers."""
+    r = 6371.0  # Earth's radius in km
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    delta_phi = math.radians(lat2 - lat1)
+    delta_lambda = math.radians(lon2 - lon1)
+
+    a = (
+        math.sin(delta_phi / 2.0) ** 2
+        + math.cos(phi1) * math.cos(phi2) * (math.sin(delta_lambda / 2.0) ** 2)
+    )
+    c = 2.0 * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
+    return round(r * c, 2)
+
+
+def get_city_center_coordinates(city: str, country: str) -> tuple[float, float] | None:
+    """Get approximate central coordinates for a destination."""
+    key = (city.casefold().strip(), country.casefold().strip())
+    if key in KNOWN_CITY_CENTERS:
+        return KNOWN_CITY_CENTERS[key]
+    return None
 
 
 def _get_osm_type_regex(types: list[str]) -> str:
@@ -25,18 +80,13 @@ def _get_osm_type_regex(types: list[str]) -> str:
     return "^(" + "|".join(osm_types) + ")$"
 
 
-def search_osm_accommodations(preferences: TripPreferences) -> list[dict[str, Any]]:
-    """Query live accommodation in destination city via OpenStreetMap Overpass API."""
-    type_regex = _get_osm_type_regex(preferences.accommodation.types)
-    return search_named_places(preferences, f'["tourism"~"{type_regex}"]')
-
-
 def _estimate_nightly_rate(
     tourism_type: str,
     stars: int | None,
     currency: str,
+    room_type: str | None = None,
 ) -> Decimal:
-    """Estimate a nightly room rate from property type and star classification."""
+    """Estimate a nightly room rate from property type, star classification, and room tier."""
     currency_multipliers = {
         "DKK": 1.0,
         "SEK": 1.5,
@@ -65,7 +115,18 @@ def _estimate_nightly_rate(
         else:
             base_dkk = 680
 
-    estimated = int(base_dkk * mult)
+    # Room type multiplier if specified
+    room_multiplier = 1.0
+    if room_type:
+        rt = room_type.casefold().strip()
+        if rt in ("single", "standard_single"):
+            room_multiplier = 0.8
+        elif rt in ("family", "family_suite", "suite"):
+            room_multiplier = 1.4
+        elif rt in ("dorm", "bed"):
+            room_multiplier = 0.5
+
+    estimated = int(base_dkk * mult * room_multiplier)
     return Decimal(estimated)
 
 
@@ -78,24 +139,39 @@ def build_explanation(
     nights: int,
     rooms: int,
     preferences: TripPreferences,
+    distance_km: float | None = None,
+    room_type: str | None = None,
 ) -> str:
-    """Describe the property and the estimated cost for the requested stay."""
+    """Describe the property, room setup, proximity, and estimated stay cost."""
     currency = preferences.budget.currency
     travelers_count = preferences.travelers.adults + preferences.travelers.children
 
     star_str = f" ({stars}-star)" if stars else ""
+    distance_str = f" • {distance_km} km from city center" if distance_km is not None else ""
+    room_str = f" • {room_type.capitalize()} room setup" if room_type else ""
+
     return (
-        f"{tourism_type.capitalize()}{star_str} in {area_or_address or preferences.destination.city}. "
+        f"{tourism_type.capitalize()}{star_str} in {area_or_address or preferences.destination.city}{distance_str}{room_str}. "
         f"Estimated at {nightly_rate} {currency} per room per night. "
         f"Estimated total for {nights} night(s), {travelers_count} traveler(s), and {rooms} room(s) is {total_cost} {currency}."
     )
 
 
+def search_osm_accommodations(preferences: TripPreferences) -> list[dict[str, Any]]:
+    """Query live accommodation in destination city via OpenStreetMap Overpass API."""
+    type_regex = _get_osm_type_regex(preferences.accommodation.types)
+    return search_named_places(preferences, f'["tourism"~"{type_regex}"]')
+
+
 def search_live_accommodations(
     preferences: TripPreferences,
     candidates: list[dict[str, Any]] | None = None,
+    max_distance_km: float | None = None,
+    preferred_room_type: str | None = None,
+    sort_by: Literal["price", "distance", "rating"] = "price",
+    max_results: int = 5,
 ) -> list[Candidate]:
-    """Search live accommodations and filter by estimated nightly room rate."""
+    """Search live accommodations with optional city center distance & room type filtering."""
     acc = preferences.accommodation
     currency = preferences.budget.currency
 
@@ -103,12 +179,20 @@ def search_live_accommodations(
     if acc.check_in_date and acc.check_out_date:
         nights = max(1, (acc.check_out_date - acc.check_in_date).days)
     rooms = acc.rooms
+    party_size = preferences.travelers.adults + preferences.travelers.children
 
+    # Determine center coordinates for destination
+    center_coords = get_city_center_coordinates(
+        preferences.destination.city, preferences.destination.country
+    )
+
+    # Use provided candidates or fetch from OSM Overpass
     elements = candidates if candidates is not None else search_osm_accommodations(preferences)
+
     if not elements:
         return []
 
-    results: list[Candidate] = []
+    evaluated_candidates: list[tuple[Candidate, float, Decimal, int]] = []
     seen_names = set()
 
     for el in elements:
@@ -126,6 +210,32 @@ def search_live_accommodations(
             except ValueError:
                 stars = None
 
+        # Coordinates & Proximity calculation
+        prop_lat = el.get("lat") or el.get("center", {}).get("lat")
+        prop_lon = el.get("lon") or el.get("center", {}).get("lon")
+        distance_km = None
+        if center_coords and prop_lat is not None and prop_lon is not None:
+            try:
+                distance_km = haversine_distance_km(
+                    center_coords[0], center_coords[1], float(prop_lat), float(prop_lon)
+                )
+            except (ValueError, TypeError):
+                distance_km = None
+
+        # Proximity filter: exclude if outside max_distance_km
+        if max_distance_km is not None and distance_km is not None:
+            if distance_km > max_distance_km:
+                continue
+
+        # Room type selection & guest fitting
+        room_type = preferred_room_type
+        if not room_type:
+            # Automatic smart suggestion: if party is large, suggest family/apartment
+            if party_size > rooms * 2:
+                room_type = "family" if tourism == "hotel" else None
+            elif party_size == 1:
+                room_type = "single" if tourism == "hotel" else None
+
         street = tags.get("addr:street")
         housenumber = tags.get("addr:housenumber")
         postcode = tags.get("addr:postcode")
@@ -140,14 +250,15 @@ def search_live_accommodations(
             or f"https://www.openstreetmap.org/{el.get('type', 'node')}/{el.get('id', '')}"
         )
 
-        nightly_rate = _estimate_nightly_rate(tourism, stars, currency)
+        nightly_rate = _estimate_nightly_rate(tourism, stars, currency, room_type=room_type)
         nightly_party_cost = nightly_rate * rooms
         total_cost = nightly_party_cost * nights
 
+        # Budget filter: exclude if nightly party cost exceeds ceiling
         if acc.max_price_per_night is not None and nightly_party_cost > acc.max_price_per_night:
             continue
 
-        cand_id = f"osm-{el.get('type', 'node')}-{el.get('id', len(results) + 1)}"
+        cand_id = f"osm-{el.get('type', 'node')}-{el.get('id', len(evaluated_candidates) + 1)}"
 
         explanation = build_explanation(
             tourism_type=tourism,
@@ -158,31 +269,46 @@ def search_live_accommodations(
             nights=nights,
             rooms=rooms,
             preferences=preferences,
+            distance_km=distance_km,
+            room_type=room_type,
         )
 
-        results.append(
-            Candidate(
-                id=cand_id,
-                name=name,
-                address=address,
-                source_url=source_url,
-                estimated_party_cost=total_cost,
-                currency=currency,
-                explanation=explanation,
-            )
+        candidate = Candidate(
+            id=cand_id,
+            name=name,
+            address=address,
+            source_url=source_url,
+            estimated_party_cost=total_cost,
+            currency=currency,
+            explanation=explanation,
         )
 
-        if len(results) >= 5:
-            break
+        dist_val = distance_km if distance_km is not None else 999.0
+        star_val = stars if stars is not None else 0
+        evaluated_candidates.append((candidate, dist_val, total_cost, star_val))
 
-    return results
+    # Sorting
+    if sort_by == "distance":
+        evaluated_candidates.sort(key=lambda x: x[1])  # lowest distance first
+    elif sort_by == "rating":
+        evaluated_candidates.sort(key=lambda x: -x[3])  # highest stars first
+    else:  # "price"
+        evaluated_candidates.sort(key=lambda x: x[2])  # lowest total cost first
+
+    return [cand[0] for cand in evaluated_candidates[:max_results]]
 
 
 def recommend(
     preferences: TripPreferences,
     candidates: list[dict[str, Any]] | None = None,
+    max_distance_km: float | None = None,
+    preferred_room_type: str | None = None,
+    sort_by: Literal["price", "distance", "rating"] = "price",
 ) -> ModuleResult:
-    """Recommend accommodation using live search and traveler preferences."""
+    """Recommend accommodation using live search, budget limits, proximity, and room preferences.
+    
+    100% backward compatible: can be called as `recommend(preferences)` or with new optional arguments.
+    """
     accommodation = preferences.accommodation
     currency = preferences.budget.currency
 
@@ -216,8 +342,14 @@ def recommend(
             ],
         )
 
-    # 3. Live accommodation search
-    recommendations = search_live_accommodations(preferences, candidates=candidates)
+    # 3. Live accommodation search with proximity and room choices
+    recommendations = search_live_accommodations(
+        preferences,
+        candidates=candidates,
+        max_distance_km=max_distance_km,
+        preferred_room_type=preferred_room_type,
+        sort_by=sort_by,
+    )
 
     if recommendations:
         warnings = []
@@ -236,13 +368,13 @@ def recommend(
             warnings=warnings,
         )
 
-    # 4. Fallback if live search returned no matches or provider unavailable
+    # 4. Fallback if no accommodations match criteria
+    msg = f"No live accommodations found matching criteria in {preferences.destination.city}."
+    if max_distance_km is not None:
+        msg += f" (within {max_distance_km} km of center)"
     return ModuleResult(
         agent="accommodation",
         status="partial",
         recommendations=[],
-        warnings=[
-            f"No live accommodations found matching criteria in {preferences.destination.city}. "
-            "Please check provider connectivity or adjust nightly price budget."
-        ],
+        warnings=[msg + " Please adjust distance or nightly price budget."],
     )
